@@ -149,6 +149,16 @@ export default function MovimientosPage() {
                 m.usuario_nombre ?? "",
               ])}
             />
+            {/* Consulta de todo el historial de un artículo, en ventana aparte. */}
+            <button
+              type="button"
+              onClick={() =>
+                window.open("/inventario/movimientos/historial", "historial_producto", "width=1200,height=800")
+              }
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50"
+            >
+              Historial por producto
+            </button>
             {puedeInv && <>
             <Link
               href="/inventario/devoluciones-proveedor"

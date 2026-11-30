@@ -17,16 +17,49 @@ export async function GET(request: NextRequest) {
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
 
-    const { data, error } = await ctx.supabase
-      .from("movimientos_inventario")
-      .select(
-        "id, empresa_id, producto_id, producto_nombre, producto_sku, tipo, cantidad, costo_unitario, origen, referencia, fecha, created_at, updated_at, created_by, usuario_nombre"
-      )
-      .eq("empresa_id", empresaId)
-      .eq("sucursal_id", exigirSucursal(ctx.auth.sucursal_id))
-      .order("fecha", { ascending: false })
-      .limit(500);
-    if (error) throw new Error(error.message);
+    // Filtros opcionales para el historial por producto (solo lectura). Sin
+    // ellos, la lista general sigue trayendo los últimos 500.
+    const sp = new URL(request.url).searchParams;
+    const productoId = (sp.get("producto_id") ?? "").trim();
+    const ubicacionId = (sp.get("ubicacion_id") ?? "").trim();
+    const reFecha = /^\d{4}-\d{2}-\d{2}$/;
+    const desde = reFecha.test(sp.get("desde") ?? "") ? sp.get("desde") : null;
+    const hasta = reFecha.test(sp.get("hasta") ?? "") ? sp.get("hasta") : null;
+    const completo = sp.get("completo") === "1";
+    const sucursalId = exigirSucursal(ctx.auth.sucursal_id);
+
+    const armar = () => {
+      let q = ctx.supabase
+        .from("movimientos_inventario")
+        .select(
+          "id, empresa_id, producto_id, producto_nombre, producto_sku, tipo, cantidad, costo_unitario, origen, referencia, fecha, created_at, updated_at, created_by, usuario_nombre, ubicacion_id, stock_antes, stock_despues"
+        )
+        .eq("empresa_id", empresaId)
+        .eq("sucursal_id", sucursalId);
+      if (productoId) q = q.eq("producto_id", productoId);
+      if (ubicacionId) q = q.eq("ubicacion_id", ubicacionId);
+      if (desde) q = q.gte("fecha", `${desde}T00:00:00-03:00`);
+      if (hasta) q = q.lte("fecha", `${hasta}T23:59:59.999-03:00`);
+      return q.order("fecha", { ascending: false }).order("id", { ascending: false });
+    };
+
+    let data: unknown[] | null;
+    if (completo) {
+      // Historial completo: se pagina de a 1000 (tope de PostgREST) hasta agotar.
+      const acumulado: unknown[] = [];
+      for (let desdeFila = 0; desdeFila < 200000; desdeFila += 1000) {
+        const r = await armar().range(desdeFila, desdeFila + 999);
+        if (r.error) throw new Error(r.error.message);
+        const lote = r.data ?? [];
+        acumulado.push(...lote);
+        if (lote.length < 1000) break;
+      }
+      data = acumulado;
+    } else {
+      const r = await armar().limit(500);
+      if (r.error) throw new Error(r.error.message);
+      data = r.data;
+    }
 
     // La columna "Usuario" mostraba tres cosas distintas según cómo se hubiera
     // grabado cada fila: el nombre, el correo, o nada.
