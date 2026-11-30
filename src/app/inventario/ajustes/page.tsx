@@ -5,7 +5,7 @@ import Link from "next/link";
 import AccionesTabla from "@/components/ui/AccionesTabla";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import Selector from "@/components/ui/Selector";
-import { usePuedeModificarInventario } from "@/lib/inventario/use-puede-modificar-inventario";
+import { usePuedeMovimientoManual as usePuedeModificarInventario } from "@/lib/inventario/use-puede-modificar-inventario";
 
 /**
  * Historial de ajustes de stock (punto 1.4).

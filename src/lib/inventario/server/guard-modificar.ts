@@ -8,6 +8,21 @@ import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 export const MSG_INVENTARIO_SOLO_LECTURA =
   "Tu perfil ve el inventario pero no lo modifica. Pedile a un administrador la casilla «Modificar inventario».";
 
+export const MSG_MOVIMIENTO_MANUAL_SOLO_ADMIN =
+  "Solo un administrador puede registrar entradas, salidas o ajustes manuales de inventario.";
+
+/**
+ * Guard de los movimientos MANUALES de stock (entrada, salida, ajuste): solo
+ * administradores. No aplica a los movimientos automáticos de compras, ventas
+ * y transferencias, que no pasan por esta ruta.
+ */
+export async function bloqueoMovimientoManualInventario(request: Request): Promise<NextResponse | null> {
+  const ctx = await getTenantSupabaseFromAuthWithRol(request);
+  if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+  if (isAdmin(ctx.auth)) return null;
+  return NextResponse.json(errorResponse(MSG_MOVIMIENTO_MANUAL_SOLO_ADMIN), { status: 403 });
+}
+
 /**
  * Guard de las rutas que MODIFICAN el inventario (pedido del cliente: «si le
  * doy el módulo de inventario sale todo; que solo pueda ver para imprimir, que

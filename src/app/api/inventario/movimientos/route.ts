@@ -6,7 +6,7 @@ import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/fi
 import { ajustarStockUbicacion } from "@/lib/multideposito/server";
 import { firmaUsuario } from "@/lib/usuarios/server/firma-usuario";
 import { guardarDelta } from "@/lib/inventario/server/movimiento-delta";
-import { bloqueoModificarInventario } from "@/lib/inventario/server/guard-modificar";
+import { bloqueoMovimientoManualInventario } from "@/lib/inventario/server/guard-modificar";
 
 /**
  * GET /api/inventario/movimientos — lista movimientos via PostgREST (compat Hostinger sin pool PG).
@@ -126,8 +126,8 @@ type PostBody = {
  * lee stock desde ahí.
  */
 export async function POST(request: NextRequest) {
-  // Solo con la casilla «Modificar inventario» del perfil (o administrador).
-  const bloqueoInv = await bloqueoModificarInventario(request);
+  // Entradas, salidas y ajustes manuales: solo administradores.
+  const bloqueoInv = await bloqueoMovimientoManualInventario(request);
   if (bloqueoInv) return bloqueoInv;
   try {
     const ctx = await getTenantSupabaseFromAuth(request);

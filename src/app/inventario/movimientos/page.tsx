@@ -9,7 +9,7 @@ import Selector from "@/components/ui/Selector";
 import PageHeader from "@/components/ui/PageHeader";
 import BarraFiltros, { CampoFiltro, campoClase } from "@/components/ui/BarraFiltros";
 import { Plus, Undo2 } from "lucide-react";
-import { usePuedeModificarInventario } from "@/lib/inventario/use-puede-modificar-inventario";
+import { usePuedeModificarInventario, usePuedeMovimientoManual } from "@/lib/inventario/use-puede-modificar-inventario";
 
 const tipoBadge: Record<TipoMovimiento, string> = {
   ENTRADA: "bg-green-100 text-green-700",
@@ -68,6 +68,7 @@ function formatFecha(iso: string) {
 
 export default function MovimientosPage() {
   const { puede: puedeInv } = usePuedeModificarInventario();
+  const { puede: puedeMovManual } = usePuedeMovimientoManual();
   const [todos, setTodos] = useState<MovimientoInventario[]>([]);
 
   // Filtros (punto 8.2: se saca el de tipo, se agrega el de usuario y se
@@ -166,15 +167,16 @@ export default function MovimientosPage() {
             >
               <Undo2 className="h-4 w-4" /> Devolución a proveedor
             </Link>
-            {/* Era un botón con degradé, anillo y un salto al apretarlo: el
-                único así en toda la aplicación. */}
+            </>}
+            {/* Entradas, salidas y ajustes manuales: solo administradores. */}
+            {puedeMovManual && (
             <Link
               href="/inventario/movimientos/nuevo"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[#4FAEB2] px-4 py-2 text-sm font-semibold text-white hover:bg-[#3F8E91]"
             >
               <Plus className="h-4 w-4" /> Nuevo movimiento
             </Link>
-            </>}
+            )}
           </>
         }
       />

@@ -18,5 +18,14 @@ export function usePuedeModificarInventario(): { puede: boolean; loaded: boolean
   return { puede: loaded && (isAdmin || facultades.includes("modificar_inventario")), loaded };
 }
 
+/** Movimientos manuales (entrada, salida, ajuste): solo administradores. */
+export function usePuedeMovimientoManual(): { puede: boolean; loaded: boolean } {
+  const { isAdmin, loaded } = useIsAdmin();
+  return { puede: loaded && isAdmin, loaded };
+}
+
+export const AVISO_SOLO_ADMIN_MOVIMIENTOS =
+  "Solo un administrador puede registrar entradas, salidas o ajustes manuales de inventario.";
+
 export const AVISO_SOLO_LECTURA =
   "Solo lectura: tu perfil ve e imprime el inventario, pero no lo modifica. Para cambiar algo hace falta la casilla «Modificar inventario».";
