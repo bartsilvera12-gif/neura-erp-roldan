@@ -368,10 +368,21 @@ export default function NuevaCompraPage() {
         if (!r.ok || !j?.success) throw new Error(j?.error ?? "No se pudo leer la orden.");
         const o = j.data.orden as Record<string, unknown>;
         const usd = o.moneda === "USD";
+        // En dólares, la cotización vigente se trae acá mismo para poder pasar
+        // los precios de la orden a guaraníes sin esperar al otro efecto.
+        let tcOrden = 0;
+        if (usd) {
+          try {
+            const rt = await fetch("/api/tipos-cambio?moneda=USD&limit=1", { credentials: "include", cache: "no-store" });
+            const jt = await rt.json();
+            tcOrden = Number(jt?.data?.vigente?.venta) || 0;
+          } catch { tcOrden = 0; }
+        }
         setCab((prev) => ({
           ...prev,
           proveedor_id: o.proveedor_id ? String(o.proveedor_id) : prev.proveedor_id,
           moneda: (usd ? "USD" : "PYG") as Moneda,
+          tipo_cambio: usd && tcOrden > 0 ? String(tcOrden) : prev.tipo_cambio,
           tipo_pago: o.condicion === "credito" ? "credito" : "contado",
         }));
         const prods = await getProductos();
@@ -384,15 +395,18 @@ export default function NuevaCompraPage() {
           if (!prod) { sinProducto.push(String(it.descripcion ?? "")); continue; }
           const iva: TipoIva = prod.tipo_iva === "EXENTA" ? "exenta" : prod.tipo_iva === "5%" ? "5" : "10";
           const cant = Number(it.cantidad) || 0;
-          // En dólares el costo se escribe con la factura: sin cotización no se
-          // puede pasar a guaraníes bien.
-          const costo = usd ? 0 : Number(it.precio_unitario) || 0;
+          // En dólares se conserva el precio de la orden en USD (costo_unitario_input)
+          // y se pasa a guaraníes con la cotización vigente. Sin cotización, el
+          // costo se escribe con la factura.
+          const costoOrig = Number(it.precio_unitario) || 0;
+          const costo = usd ? (tcOrden > 0 ? aGuaranies(costoOrig, tcOrden) : 0) : costoOrig;
+          const costoInput = usd ? (tcOrden > 0 ? costoOrig : 0) : costo;
           const total = cant * costo;
           const montoIva = ivaMonto(total, iva);
           const pv = Number(prod.precio_venta) || 0;
           nuevas.push({
             producto_id: prod.id, producto_nombre: prod.nombre, sku: prod.sku ?? "",
-            cantidad: cant, costo_unitario_input: costo, costo_unitario_pyg: costo, iva_tipo: iva,
+            cantidad: cant, costo_unitario_input: costoInput, costo_unitario_pyg: costo, iva_tipo: iva,
             precio_venta: pv, subtotal: total - montoIva, monto_iva: montoIva, total,
             margen_venta: pv > 0 && costo > 0 ? ((pv - costo) / pv) * 100 : null,
             controla_lote: false, lote_numero: "", lote_fecha_vencimiento: "",
@@ -402,7 +416,11 @@ export default function NuevaCompraPage() {
         setAvisoOrden(
           `Cargando la factura de la orden ${o.numero_control ?? ""}${o.proveedor_id ? "" : " (sin proveedor: elegilo abajo)"}. ` +
           "Revisá cantidades y costos contra la factura." +
-          (usd ? " Es en dólares: cargá el costo de cada línea." : "") +
+          (usd
+            ? (tcOrden > 0
+                ? ` Es en dólares: se mantuvo la moneda y los precios de la orden, convertidos a cotización ${tcOrden.toLocaleString("es-PY")}.`
+                : " Es en dólares: cargá el tipo de cambio y el costo de cada línea.")
+            : "") +
           (sinProducto.length > 0 ? ` No se pasaron ${sinProducto.length} ítems escritos a mano: ${sinProducto.slice(0, 3).join(", ")}.` : "")
         );
       } catch (e) {
