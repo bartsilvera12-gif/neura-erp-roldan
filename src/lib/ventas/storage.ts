@@ -103,6 +103,10 @@ export async function saveVenta(
   opts?: {
     permitirSinStock?: boolean;
     pedidoId?: string | null;
+    /** Presupuesto que se cobra: el servidor fija su cliente y su vendedora. */
+    presupuestoId?: string | null;
+    /** Comentario opcional de la venta. */
+    observaciones?: string | null;
     /** Turno de caja al que se imputa la venta. */
     cajaId?: string | null;
     /** Si trae 2+ líneas es pago mixto: reemplaza a `pagoDetalle`. */
@@ -136,7 +140,8 @@ export async function saveVenta(
         plazo_dias: datos.plazo_dias,
         metodo_pago: datos.metodo_pago,
         cliente_id: datos.cliente_id ?? null,
-        observaciones: null,
+        observaciones: opts?.observaciones?.trim() ? opts.observaciones.trim().slice(0, 4000) : null,
+        presupuesto_id: opts?.presupuestoId ?? null,
         pedido_cocina: pedidoCocina ?? null,
         pago_detalle: pagoDetalle ?? null,
         pagos: Array.isArray(opts?.pagos) && opts.pagos.length > 0 ? opts.pagos : null,

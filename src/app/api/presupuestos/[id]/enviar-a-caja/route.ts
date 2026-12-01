@@ -23,13 +23,13 @@ async function resolver(request: NextRequest, id: string) {
 
   const r = await ctx.supabase
     .from("presupuestos")
-    .select("id, estado, convertido_venta_id")
+    .select("id, estado, convertido_venta_id, cliente_id")
     .eq("empresa_id", ctx.auth.empresa_id)
     .eq("id", id)
     .maybeSingle();
   if (r.error) return { error: NextResponse.json(errorResponse(r.error.message), { status: 500 }) };
   if (!r.data) return { error: NextResponse.json(errorResponse(API_ERRORS.NOT_FOUND), { status: 404 }) };
-  return { ctx, presu: r.data as { estado?: string; convertido_venta_id?: string | null } };
+  return { ctx, presu: r.data as { estado?: string; convertido_venta_id?: string | null; cliente_id?: string | null } };
 }
 
 export async function POST(request: NextRequest, ctxParams: { params: Promise<{ id: string }> }) {
@@ -47,6 +47,15 @@ export async function POST(request: NextRequest, ctxParams: { params: Promise<{ 
     }
     if (presu.convertido_venta_id) {
       return NextResponse.json(errorResponse("Este presupuesto ya se cobró."), { status: 409 });
+    }
+
+    // Sin cliente seleccionado (uno existente o recién creado) no se manda a
+    // facturar: un nombre escrito a mano no alcanza.
+    if (!presu.cliente_id) {
+      return NextResponse.json(
+        errorResponse("Seleccioná un cliente existente o creá uno en el presupuesto antes de enviarlo a facturar."),
+        { status: 409 }
+      );
     }
 
     /**

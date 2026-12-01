@@ -198,7 +198,7 @@ export async function PATCH(request: NextRequest, ctxParams: { params: Promise<{
     // Verificar estado actual (no editable si convertido).
     const cur = await ctx.supabase
       .from("presupuestos")
-      .select("estado, cliente_ruc, cliente_id, fecha")
+      .select("estado, cliente_ruc, cliente_id, fecha, usuario_id, vendedor_usuario_id")
       .eq("empresa_id", ctx.auth.empresa_id)
       .eq("id", id)
       .maybeSingle();
@@ -206,6 +206,28 @@ export async function PATCH(request: NextRequest, ctxParams: { params: Promise<{
     if (!cur.data) return NextResponse.json(errorResponse(API_ERRORS.NOT_FOUND), { status: 404 });
     if ((cur.data as { estado: string }).estado === "convertido") {
       return NextResponse.json(errorResponse("El presupuesto ya fue convertido; no se puede editar."), { status: 409 });
+    }
+
+    // El cliente del presupuesto lo cambia solo la vendedora que lo creó (o un
+    // administrador). La cajera puede ajustar materiales y cantidades, no el
+    // cliente. Se valida acá y no solo en la pantalla.
+    {
+      const c = cur.data as { cliente_id?: string | null; usuario_id?: string | null; vendedor_usuario_id?: string | null };
+      const nuevoCliente = body.cliente_id ? String(body.cliente_id) : null;
+      const cambiaCliente = body.cliente_id !== undefined && (c.cliente_id ?? null) !== nuevoCliente;
+      if (cambiaCliente && !isAdmin(ctx.auth)) {
+        const catalogId = (ctx.auth as { usuarioCatalogId?: string | null }).usuarioCatalogId ?? null;
+        const esCreadora =
+          (!!c.usuario_id && c.usuario_id === ctx.auth.user?.id) ||
+          (!!c.vendedor_usuario_id && (c.vendedor_usuario_id === catalogId || c.vendedor_usuario_id === ctx.auth.user?.id)) ||
+          (!!c.usuario_id && c.usuario_id === catalogId);
+        if (!esCreadora) {
+          return NextResponse.json(
+            errorResponse("Solo la vendedora que creó el presupuesto puede cambiar o registrar el cliente."),
+            { status: 403 }
+          );
+        }
+      }
     }
 
     const eraBorrador = (cur.data as { estado: string }).estado === "borrador";

@@ -11,6 +11,7 @@ import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/fi
 import type { CreateVentaItemInput } from "@/lib/ventas/server/create-venta-pg";
 import { insertVentaPagoDetalle } from "@/lib/ventas/server/pago-detalle-pg";
 import type { MetodoPagoDetalle } from "@/lib/ventas/server/pago-detalle-pg";
+import { datosDeCobroDePresupuesto } from "@/lib/presupuestos/server/cobro-presupuesto";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { esIdManual, productoItemManual } from "@/lib/ventas/server/item-manual";
@@ -190,10 +191,30 @@ export async function POST(request: NextRequest) {
         ? o.metodo_pago
         : "efectivo";
     const clienteRaw = o.cliente_id;
-    const clienteId =
+    let clienteId =
       clienteRaw === null || clienteRaw === undefined || clienteRaw === ""
         ? null
         : String(clienteRaw);
+    // Cobro de un presupuesto: el cliente y la vendedora los fija el
+    // presupuesto, no la caja. Sin cliente seleccionado en el presupuesto no se
+    // cobra. El administrador conserva su facultad de cambiar el cliente.
+    const presupuestoCobroId =
+      typeof o.presupuesto_id === "string" && o.presupuesto_id.trim() ? o.presupuesto_id.trim() : null;
+    let vendedorDePresupuesto: { id: string | null; nombre: string | null } | null = null;
+    if (presupuestoCobroId) {
+      const datosPresu = await datosDeCobroDePresupuesto(
+        await createServiceRoleClientForEmpresa(auth.empresa_id),
+        auth.empresa_id,
+        presupuestoCobroId
+      );
+      if (!datosPresu.ok) {
+        return NextResponse.json(errorResponse(datosPresu.error), { status: datosPresu.status });
+      }
+      const conRolPresu = await getAuthWithRol(request);
+      const esAdminPresu = !!conRolPresu && isAdmin(conRolPresu);
+      if (!esAdminPresu || !clienteId) clienteId = datosPresu.clienteId;
+      vendedorDePresupuesto = { id: datosPresu.vendedorUsuarioId, nombre: datosPresu.vendedorNombre };
+    }
     const observaciones =
       o.observaciones === null || o.observaciones === undefined
         ? null
@@ -485,8 +506,9 @@ export async function POST(request: NextRequest) {
       // Punto 4.3: la venta y su comisión son de quien la cerró. El cliente
       // sigue en la cartera de su vendedor de siempre, que es lo que hace el
       // bloque de más abajo al renovar `cartera_desde` sin cambiar el dueño.
-      vendedorUsuarioId: auth.usuarioCatalogId ?? null,
-      vendedorNombre: firma.nombre,
+      // Si se cobra un presupuesto, la venta es de la vendedora que lo creó.
+      vendedorUsuarioId: vendedorDePresupuesto?.id ?? auth.usuarioCatalogId ?? null,
+      vendedorNombre: vendedorDePresupuesto?.nombre ?? firma.nombre,
       anticipoAplicado: anticipoPedido > 0 ? anticipoPedido : null,
       // Depósito del que sale la mercadería: de ahí se descuenta el stock y
       // de ahí salió el precio que Caja mostró.

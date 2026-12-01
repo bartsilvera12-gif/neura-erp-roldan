@@ -302,6 +302,8 @@ export default function NuevaVentaPage() {
   };
   const [clientes, setClientes] = useState<ClienteLite[]>([]);
   const [clienteId, setClienteId] = useState("");
+  // Comentario opcional de la venta.
+  const [comentarioVenta, setComentarioVenta] = useState("");
   const [clienteQuery, setClienteQuery] = useState("");
   const [clienteOpen, setClienteOpen] = useState(false);
   const clienteContainerRef = useRef<HTMLDivElement>(null);
@@ -606,7 +608,30 @@ export default function NuevaVentaPage() {
             };
           });
         if (!cancelled && lineas.length) setItems(lineas);
-        if (!cancelled && presu.cliente_id) setClienteId(String(presu.cliente_id));
+        if (!cancelled && presu.cliente_id) {
+          const cid = String(presu.cliente_id);
+          setClienteId(cid);
+          // El cliente puede no venir en la primera página del listado: se trae
+          // su ficha para que quede seleccionado de verdad y no solo escrito.
+          try {
+            const rc = await fetch(`/api/clientes/${cid}`, { credentials: "include", cache: "no-store" });
+            const jc = await rc.json().catch(() => null);
+            const c = (jc?.data?.cliente ?? jc?.data ?? null) as Record<string, unknown> | null;
+            if (!cancelled && c) {
+              const t = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+              const lite: ClienteLite = {
+                id: cid,
+                label: t(c.empresa) || t(c.nombre_contacto) || t(c.nombre) || String(presu.cliente_nombre ?? "Cliente"),
+                ruc: t(c.ruc) || null,
+                telefono: t(c.telefono) || null,
+                usa_nota_remision: c.usa_nota_remision === true,
+                nivel_precio: c.nivel_precio === "mayorista" || c.nivel_precio === "distribuidor" ? c.nivel_precio : "minorista",
+              };
+              setClientes((prev) => [lite, ...prev.filter((x) => x.id !== cid)]);
+              setGeneraNotaRemision(lite.usa_nota_remision);
+            }
+          } catch { /* sin la ficha queda el nombre del presupuesto */ }
+        }
         // Nombre del cliente en el input (aunque el id no venga en la primer pagina de /api/clientes,
         // o aunque el presupuesto se haya guardado con nombre libre sin id).
         if (!cancelled && typeof presu.cliente_nombre === "string" && presu.cliente_nombre.trim()) {
@@ -772,7 +797,8 @@ export default function NuevaVentaPage() {
           usa_nota_remision: r.usa_nota_remision === true,
           nivel_precio: r.nivel_precio === "mayorista" || r.nivel_precio === "distribuidor" ? r.nivel_precio : "minorista",
         }));
-        setClientes(lite);
+        // Se conservan los que ya se agregaron a mano (el cliente del presupuesto).
+        setClientes((prev) => [...prev.filter((x) => !lite.some((l) => l.id === x.id)), ...lite]);
       })
       .catch(() => { /* el buscador de cliente es opcional, no bloquea la venta */ });
     return () => { cancelled = true; };
@@ -1421,6 +1447,9 @@ export default function NuevaVentaPage() {
 
   // Cliente (opcional) — selección + filtrado del buscador.
   const clienteSel = clientes.find((c) => c.id === clienteId) ?? null;
+  // Cobrando un presupuesto, el cliente lo eligió la vendedora: la cajera
+  // ajusta materiales y cantidades pero no lo cambia (el servidor también lo exige).
+  const clienteBloqueado = !!presupuestoId && !esAdminCaja;
   // Punto 3.3: historial comercial, a mano en el mostrador.
   const [verHistorial, setVerHistorial] = useState(false);
   /**
@@ -1786,6 +1815,8 @@ export default function NuevaVentaPage() {
         },
         {
           pedidoId,
+          presupuestoId,
+          observaciones: comentarioVenta,
           cajaId: cajaActivaFinal,
           pagos: pagosArrayFinal,
           anticipoAplicado: anticipoAplicado > 0 ? anticipoAplicado : null,
@@ -2098,12 +2129,13 @@ export default function NuevaVentaPage() {
                 <input
                   type="text"
                   value={clienteSel ? clienteSel.label : clienteQuery}
-                  onChange={(e) => { setClienteId(""); setClienteQuery(e.target.value); setClienteOpen(true); }}
-                  onFocus={() => setClienteOpen(true)}
+                  onChange={(e) => { if (clienteBloqueado) return; setClienteId(""); setClienteQuery(e.target.value); setClienteOpen(true); }}
+                  onFocus={() => { if (!clienteBloqueado) setClienteOpen(true); }}
+                  readOnly={clienteBloqueado}
                   placeholder="Buscar por nombre o RUC…"
-                  className={`${inputClass} ${clienteSel ? "font-medium" : ""}`}
+                  className={`${inputClass} ${clienteSel ? "font-medium" : ""} ${clienteBloqueado ? "cursor-not-allowed bg-slate-50" : ""}`}
                 />
-                {clienteSel && (
+                {clienteSel && !clienteBloqueado && (
                   <button
                     type="button"
                     onClick={() => { setClienteId(""); setClienteQuery(""); setGeneraNotaRemision(false); }}
@@ -2165,6 +2197,13 @@ export default function NuevaVentaPage() {
               <p className="mt-1 text-[11px] text-gray-400">
                 El cliente es obligatorio: sin cliente la venta no se confirma.
               </p>
+              {clienteBloqueado && (
+                <p className={`mt-1 text-[11px] ${clienteId ? "text-slate-500" : "font-semibold text-red-600"}`}>
+                  {clienteId
+                    ? "El cliente lo eligió la vendedora que armó el presupuesto y no se cambia desde la caja. La venta queda a nombre de esa vendedora."
+                    : "Este presupuesto no tiene un cliente seleccionado. La vendedora que lo creó tiene que elegir un cliente existente o crear uno antes de cobrarlo."}
+                </p>
+              )}
 
               {/* Nota de remisión: solo con cliente. Si el cliente la usa, viene activada. */}
               {clienteSel && (
@@ -2331,9 +2370,23 @@ export default function NuevaVentaPage() {
 
           </div>
 
+          <div className="mt-4">
+            <label className={labelClass}>
+              Comentarios <span className="text-xs font-normal text-gray-400">(opcional)</span>
+            </label>
+            <textarea
+              value={comentarioVenta}
+              onChange={(e) => setComentarioVenta(e.target.value)}
+              maxLength={4000}
+              rows={2}
+              placeholder="Comentarios de la venta"
+              className={inputClass}
+            />
+          </div>
+
           {/* Sin cliente seleccionado: crear uno nuevo (queda en el módulo
               Clientes y seleccionado en esta venta). */}
-          {!clienteSel && (
+          {!clienteSel && !clienteBloqueado && (
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Cliente</p>
