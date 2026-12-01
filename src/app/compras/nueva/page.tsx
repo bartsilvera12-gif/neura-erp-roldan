@@ -1082,8 +1082,9 @@ export default function NuevaCompraPage() {
                     </p>
                   )}
                   <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
-                    Es el que se usa para convertir el costo a guaraníes, y queda guardado con la
-                    compra: si mañana cambia la cotización, esta factura no se mueve.
+                    Es la cotización de venta del día y se usa solo para convertir el costo a guaraníes
+                    (no cambia el precio de venta). Queda guardada con la compra: si mañana cambia
+                    la cotización, esta factura no se mueve.
                   </p>
                 </div>
               )}
