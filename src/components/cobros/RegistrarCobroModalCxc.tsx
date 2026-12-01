@@ -17,9 +17,9 @@ export type CxcRef = {
 
 type Entidad = { id: string; codigo: string | null; nombre: string; tipo: string | null };
 
-const METODOS = ["efectivo", "transferencia", "tarjeta", "otro"] as const;
+const METODOS = ["efectivo", "transferencia", "tarjeta", "cheque", "otro"] as const;
 const METODO_LABEL: Record<string, string> = {
-  efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro",
+  efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", cheque: "Cheque", otro: "Otro",
 };
 
 function fmtGs(n: number, moneda = "PYG") {
@@ -47,6 +47,8 @@ export function RegistrarCobroModalCxc({
   const [titular, setTitular] = useState("");
   const [entidadId, setEntidadId] = useState("");
   const [entidades, setEntidades] = useState<Entidad[]>([]);
+  const [vencCheque, setVencCheque] = useState("");
+  const [titularDefault, setTitularDefault] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Tras un cobro exitoso, se ofrece generar el recibo (paso opcional).
@@ -58,6 +60,7 @@ export function RegistrarCobroModalCxc({
       setMetodo("efectivo");
       setReferencia("");
       setTitular("");
+      setVencCheque("");
       setEntidadId("");
       setError(null);
       setCobroOk(null);
@@ -73,9 +76,24 @@ export function RegistrarCobroModalCxc({
       .catch(() => {});
   }, [open]);
 
+  // Titular predeterminado de cheques (Configuración → Cobranzas).
+  useEffect(() => {
+    if (!open) return;
+    fetchWithSupabaseSession("/api/configuracion/cobros", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!j?.success) return;
+        const n = String(j.data?.cheque_titular_nombre ?? "").trim();
+        const d = String(j.data?.cheque_titular_documento ?? "").trim();
+        setTitularDefault(n ? (d ? `${n} - CI ${d}` : n) : "");
+      })
+      .catch(() => {});
+  }, [open]);
+
   if (!open || !cuenta) return null;
 
-  const pideBanco = metodo === "transferencia" || metodo === "tarjeta";
+  const esCheque = metodo === "cheque";
+  const pideBanco = metodo === "transferencia" || metodo === "tarjeta" || esCheque;
   // Para transferencia: banco/billetera. Para tarjeta: procesadora/tarjeta/banco.
   const entidadesFiltradas = entidades.filter((e) => {
     if (metodo === "transferencia") return e.tipo === "banco" || e.tipo === "billetera" || e.tipo == null;
@@ -88,7 +106,8 @@ export function RegistrarCobroModalCxc({
     const m = Number(monto);
     if (!(m > 0)) { setError("El monto debe ser mayor a cero."); return; }
     if (m > cuenta.saldo + 0.001) { setError("El monto supera el saldo pendiente."); return; }
-    // Entidad bancaria y referencia son OPCIONALES (no bloquean el cobro).
+    if (esCheque && !referencia.trim()) { setError("Ingresá el número del cheque."); return; }
+    // Entidad bancaria y referencia son OPCIONALES (salvo el N° de cheque).
     setGuardando(true);
     setError(null);
     try {
@@ -103,7 +122,9 @@ export function RegistrarCobroModalCxc({
           referencia: referencia.trim() || null,
           entidad_bancaria_id: pideBanco ? (entidadId || null) : null,
           titular: pideBanco ? (titular.trim() || null) : null,
-          observaciones: !pideBanco && metodo === "otro" ? (referencia.trim() || null) : null,
+          observaciones: !pideBanco && metodo === "otro"
+            ? (referencia.trim() || null)
+            : esCheque && vencCheque ? `Vencimiento del cheque: ${vencCheque}` : null,
           entidad_nombre_snapshot: pideBanco ? entidadNombre : null,
         }),
       });
@@ -184,14 +205,26 @@ export function RegistrarCobroModalCxc({
               )}
               <div>
                 <label className="block text-xs font-medium text-gray-600 mb-1">
-                  {metodo === "tarjeta" ? "Autorización / referencia" : metodo === "transferencia" ? "Referencia / Nº operación" : "Referencia"} <span className="text-gray-400 font-normal">(opcional)</span>
+                  {esCheque ? "N° de cheque" : metodo === "tarjeta" ? "Autorización / referencia" : metodo === "transferencia" ? "Referencia / Nº operación" : "Referencia"}{" "}
+                  {!esCheque && <span className="text-gray-400 font-normal">(opcional)</span>}
                 </label>
-                <input value={referencia} onChange={(e) => setReferencia(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Nº comprobante, transferencia…" />
+                <input value={referencia} onChange={(e) => setReferencia(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder={esCheque ? "Número del cheque" : "Nº comprobante, transferencia…"} />
               </div>
               {pideBanco && (
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Titular (opcional)</label>
-                  <input value={titular} onChange={(e) => setTitular(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder="Titular de la cuenta/tarjeta" />
+                  <input value={titular} onChange={(e) => setTitular(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder={esCheque ? "Titular del cheque" : "Titular de la cuenta/tarjeta"} />
+                  {esCheque && titularDefault && titular !== titularDefault && (
+                    <button type="button" onClick={() => setTitular(titularDefault)} className="mt-1 text-xs text-[#4FAEB2] hover:underline">
+                      Usar titular predeterminado: {titularDefault}
+                    </button>
+                  )}
+                </div>
+              )}
+              {esCheque && (
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Vencimiento del cheque <span className="text-gray-400 font-normal">(opcional)</span></label>
+                  <input type="date" value={vencCheque} onChange={(e) => setVencCheque(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                 </div>
               )}
             </div>

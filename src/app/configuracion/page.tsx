@@ -131,6 +131,16 @@ export default function ConfiguracionPage() {
             />
           </li>
           <li>
+            <SettingsModuleCard
+              title="Cobranzas"
+              subtitle="GLOBAL · COBROS"
+              description="Titular predeterminado de los cheques que se reciben como cobro, para no escribirlo cada vez."
+              icon={Landmark}
+              badge={editorBadge}
+              href="/configuracion/cobros"
+            />
+          </li>
+          <li>
             {/* A qué cuenta va cada clase de egreso de caja. */}
             <SettingsModuleCard
               title="Cuentas de los egresos de caja"
