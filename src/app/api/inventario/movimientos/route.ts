@@ -140,14 +140,23 @@ export async function POST(request: NextRequest) {
     const producto_id = String(body.producto_id ?? "").trim();
     const tipo = String(body.tipo ?? "").toUpperCase();
     const cantidad = Number(body.cantidad);
-    const costo_unitario = Number(body.costo_unitario) || 0;
-    const origen = String(body.origen ?? "ajuste_manual");
+    // Esta ruta es solo para ajustes manuales: el costo y el origen no se
+    // reciben del cliente. Las compras, ventas y transferencias generan sus
+    // movimientos desde sus propios módulos, sin pasar por acá.
+    const costo_unitario = 0;
+    const origen = "ajuste_manual";
     const referencia = typeof body.referencia === "string" && body.referencia.trim() ? body.referencia.trim() : null;
     const ubicacionId = typeof body.ubicacion_id === "string" && body.ubicacion_id.trim() ? body.ubicacion_id.trim() : null;
 
     if (!producto_id) return NextResponse.json(errorResponse("producto_id es obligatorio."), { status: 400 });
-    if (!["ENTRADA", "SALIDA", "AJUSTE"].includes(tipo)) {
-      return NextResponse.json(errorResponse("tipo debe ser ENTRADA, SALIDA o AJUSTE."), { status: 400 });
+    if (tipo !== "AJUSTE") {
+      return NextResponse.json(
+        errorResponse("Desde acá solo se pueden registrar ajustes de inventario. Las compras y ventas generan sus movimientos desde sus módulos."),
+        { status: 400 }
+      );
+    }
+    if (body.origen != null && String(body.origen) !== "ajuste_manual") {
+      return NextResponse.json(errorResponse("El origen de un ajuste manual es siempre «ajuste_manual»."), { status: 400 });
     }
     if (!Number.isFinite(cantidad) || cantidad === 0) {
       return NextResponse.json(errorResponse("cantidad debe ser un número distinto de 0."), { status: 400 });
@@ -173,12 +182,8 @@ export async function POST(request: NextRequest) {
     }
     const prod = prodQ.data as { id: string; nombre: string; sku: string; stock_actual: number; costo_promedio: number };
 
-    // delta signado: ENTRADA suma, SALIDA resta, AJUSTE respeta el signo del payload.
-    const cantAbs = Math.abs(cantidad);
-    const delta =
-      tipo === "ENTRADA" ? cantAbs :
-      tipo === "SALIDA" ? -cantAbs :
-      cantidad;
+    // delta signado: el ajuste respeta el signo del payload (+ suma, − resta).
+    const delta = cantidad;
 
     // El stock no puede quedar negativo. Antes el `Math.max(0, ...)` de más
     // abajo lo tapaba: la salida se registraba igual y el stock caía a cero en
@@ -244,14 +249,8 @@ export async function POST(request: NextRequest) {
       stockDespues: nuevoStock,
     });
 
-    const patch: { stock_actual: number; costo_promedio?: number } = { stock_actual: nuevoStock };
-    if (tipo === "ENTRADA" && costo_unitario > 0) {
-      const stockPrev = prod.stock_actual > 0 ? prod.stock_actual : 0;
-      const costoPrev = prod.costo_promedio ?? 0;
-      patch.costo_promedio = stockPrev > 0
-        ? (stockPrev * costoPrev + cantAbs * costo_unitario) / (stockPrev + cantAbs)
-        : costo_unitario;
-    }
+    // Un ajuste no toca el costo del producto.
+    const patch: { stock_actual: number } = { stock_actual: nuevoStock };
     await supabase.from("productos").update(patch).eq("id", producto_id).eq("empresa_id", empresaId);
 
     return NextResponse.json(successResponse({ movimiento: insert.data }));

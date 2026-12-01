@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import MontoInput from "@/components/ui/MontoInput";
 import { getProductos } from "@/lib/inventario/storage";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import type { Producto, TipoMovimiento, OrigenMovimiento } from "@/lib/inventario/types";
@@ -23,9 +22,9 @@ export default function NuevoMovimientoPage() {
   // puesto en AJUSTE: elegir el tipo de nuevo sería repetir lo que ya se dijo
   // al apretar el botón.
   const sp = useSearchParams();
-  const tipoPedido = sp.get("tipo");
-  const tipoInicial: TipoMovimiento =
-    tipoPedido === "AJUSTE" || tipoPedido === "SALIDA" ? tipoPedido : "ENTRADA";
+  // Esta pantalla solo registra ajustes manuales (compras y ventas generan sus
+  // movimientos desde sus módulos).
+  const tipoInicial = "AJUSTE" as TipoMovimiento;
 
   /**
    * Hacia dónde va el ajuste: sumar al stock o restarle.
@@ -52,7 +51,7 @@ export default function NuevoMovimientoPage() {
     tipo: tipoInicial,
     cantidad: "",
     costo_unitario: "",
-    origen: (tipoInicial === "AJUSTE" ? "ajuste_manual" : tipoInicial === "SALIDA" ? "venta" : "compra") as OrigenMovimiento,
+    origen: "ajuste_manual" as OrigenMovimiento,
     numero_lote: "",
     fecha_vencimiento: "",
     ubicacion_id: "",
@@ -86,11 +85,8 @@ export default function NuevoMovimientoPage() {
 
   function seleccionarProducto(id: string) {
     const producto = productos.find((p) => String(p.id) === id);
-    setForm((prev) => ({
-      ...prev,
-      producto_id: id,
-      costo_unitario: producto ? String(Math.round(Number(producto.costo_promedio) || 0)) : "",
-    }));
+    void producto;
+    setForm((prev) => ({ ...prev, producto_id: id }));
     setBusqueda("");
   }
 
@@ -98,17 +94,6 @@ export default function NuevoMovimientoPage() {
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
   ) {
     setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
-  }
-
-  function handleTipoChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    const tipo = e.target.value as TipoMovimiento;
-    const origenSugerido: OrigenMovimiento =
-      tipo === "ENTRADA" ? "compra" : tipo === "SALIDA" ? "venta" : "ajuste_manual";
-    // Al cambiar de tipo se borra el sentido elegido: si alguien eligió
-    // "faltó", pasó a ENTRADA y volvió a AJUSTE, esa elección vieja no tiene
-    // por qué seguir aplicada sin que la vuelva a mirar.
-    setAjusteSigno("");
-    setForm((prev) => ({ ...prev, tipo, origen: origenSugerido }));
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -186,8 +171,7 @@ export default function NuevoMovimientoPage() {
           producto_id: productoSeleccionado.id,
           tipo: form.tipo,
           cantidad: cantidadNum,
-          costo_unitario: parseFloat(form.costo_unitario) || 0,
-          origen: form.origen,
+          origen: "ajuste_manual",
           ubicacion_id: form.ubicacion_id || null,
           referencia: form.motivo.trim() || null,
         }),
@@ -290,7 +274,7 @@ export default function NuevoMovimientoPage() {
 
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">Nuevo movimiento</h1>
-        <p className="text-gray-600">Registra una entrada, salida o ajuste de stock</p>
+        <p className="text-gray-600">Registrá un ajuste manual de stock (sumar o restar existencias)</p>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 p-6 max-w-2xl">
@@ -379,46 +363,9 @@ export default function NuevoMovimientoPage() {
             )}
           </div>
 
-          {/* Tipo + Origen */}
-          <div className="grid grid-cols-2 gap-6">
-            <div>
-              <label className={labelClass}>Tipo de movimiento</label>
-              <Selector
-                name="tipo"
-                value={form.tipo}
-                onChange={handleTipoChange}
-                className={inputClass}
-              >
-                <option value="ENTRADA">ENTRADA — aumenta stock</option>
-                <option value="SALIDA">SALIDA — disminuye stock</option>
-                <option value="AJUSTE">AJUSTE — corrección manual</option>
-              </Selector>
-            </div>
-
-            <div>
-              <label className={labelClass}>Origen</label>
-              <Selector
-                name="origen"
-                value={form.origen}
-                onChange={handleChange}
-                className={`${inputClass} ${form.tipo === "AJUSTE" ? "bg-slate-100 text-slate-500" : ""}`}
-                // En un ajuste el origen no es opcional: el historial de
-                // Ajustes se arma filtrando `origen = 'ajuste_manual'`, así
-                // que un ajuste guardado como "compra" no aparece en ninguna
-                // parte. Se deja fijo en vez de confiar en que nadie lo toque.
-                disabled={form.tipo === "AJUSTE"}
-              >
-                <option value="compra">Compra</option>
-                <option value="venta">Venta</option>
-                <option value="ajuste_manual">Ajuste manual</option>
-              </Selector>
-              {form.tipo === "AJUSTE" && (
-                <p className="mt-1 text-xs text-slate-500">
-                  Fijo en “Ajuste manual”: es lo que lo hace aparecer en el historial de ajustes.
-                </p>
-              )}
-            </div>
-          </div>
+          <p className="text-xs text-slate-500">
+            Tipo: ajuste manual. Las compras y ventas generan sus movimientos desde sus propios módulos.
+          </p>
 
           {/* ── Sentido del ajuste ────────────────────────────────────────
               La pregunta en los términos del depósito: ¿sobró o faltó? El
@@ -491,7 +438,7 @@ export default function NuevoMovimientoPage() {
             />
           </div>
 
-          {/* Cantidad + Costo unitario */}
+          {/* Cantidad (el costo no se toca en un ajuste) */}
           <div className="grid grid-cols-2 gap-6">
             <div>
               <label className={labelClass}>
@@ -527,17 +474,6 @@ export default function NuevoMovimientoPage() {
               )}
             </div>
 
-            <div>
-              <label className={labelClass}>Costo unitario (Gs.)</label>
-              <MontoInput
-                value={form.costo_unitario}
-                onChange={(n) => setForm((prev) => ({ ...prev, costo_unitario: String(n) }))}
-                placeholder="Ej: 35000"
-                className={inputClass}
-                decimals={false}
-                required
-              />
-            </div>
           </div>
 
           {/* Lote + vencimiento (solo ENTRADA de productos que controlan lote) */}
