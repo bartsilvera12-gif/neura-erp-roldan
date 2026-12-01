@@ -54,6 +54,11 @@ function formatFecha(iso: string) {
   return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${String(d.getFullYear()).slice(2)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+type Clase = "" | "ventas" | "compras";
+
+const ORIGENES_VENTA = ["venta", "anulacion_venta", "devolucion_venta", "edicion_venta", "edicion_venta_reversa"];
+const ORIGENES_COMPRA = ["compra", "anulacion_compra", "devolucion_proveedor"];
+
 const signada = (m: Mov) => (m.tipo === "SALIDA" ? -Math.abs(m.cantidad) : m.tipo === "ENTRADA" ? Math.abs(m.cantidad) : m.cantidad);
 
 export default function HistorialProductoPage() {
@@ -64,7 +69,13 @@ export default function HistorialProductoPage() {
   const [deposito, setDeposito] = useState("");
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
-  const [movs, setMovs] = useState<Mov[]>([]);
+  const [clase, setClase] = useState<Clase>("");
+  const [movsTodos, setMovs] = useState<Mov[]>([]);
+  const movs = useMemo(() => {
+    if (clase === "ventas") return movsTodos.filter((m) => ORIGENES_VENTA.includes(m.origen));
+    if (clase === "compras") return movsTodos.filter((m) => ORIGENES_COMPRA.includes(m.origen));
+    return movsTodos;
+  }, [movsTodos, clase]);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState("");
 
@@ -140,8 +151,9 @@ export default function HistorialProductoPage() {
       />
 
       <BarraFiltros
-        hayFiltro={!!(producto || busqueda || deposito || desde || hasta)}
+        hayFiltro={!!(producto || busqueda || deposito || desde || hasta || clase)}
         onLimpiar={() => {
+          setClase("");
           setProducto(null);
           setBusqueda("");
           setDeposito("");
@@ -188,6 +200,13 @@ export default function HistorialProductoPage() {
             {ubicaciones.map((u) => (
               <option key={u.id} value={u.id}>{u.nombre}</option>
             ))}
+          </Selector>
+        </CampoFiltro>
+        <CampoFiltro etiqueta="Tipo de movimiento">
+          <Selector value={clase} onChange={(e) => setClase(e.target.value as Clase)} className={`${campoClase} w-40`}>
+            <option value="">General</option>
+            <option value="ventas">Ventas</option>
+            <option value="compras">Compras</option>
           </Selector>
         </CampoFiltro>
         <CampoFiltro etiqueta="Desde">
