@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth, getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { firmaUsuario } from "@/lib/usuarios/server/firma-usuario";
 import { isAdmin } from "@/lib/middleware/auth";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 
 /**
  * Tipos de cambio (punto 1.5, y base del punto 7).
@@ -34,11 +35,22 @@ const esTablaFaltante = (msg: string) =>
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const sp = new URL(request.url).searchParams;
     const moneda = (sp.get("moneda") ?? MONEDA_DEFAULT).trim().toUpperCase();
-    const limit = Math.min(500, Math.max(1, parseInt(sp.get("limit") ?? "30", 10) || 30));
+    // «Ver tipos de cambio»: el historial es solo para el administrador y los
+    // perfiles habilitados. Compras, ventas e inventario necesitan la cotización
+    // vigente para calcular, así que sin el permiso se devuelve solo esa (sin
+    // historial, sin filtros ni cotizaciones futuras).
+    const puedeVerHistorial =
+      isAdmin(ctx.auth) || (await tieneFacultad(ctx.supabase, ctx.auth, "ver_tipos_cambio"));
+    const limit = puedeVerHistorial
+      ? Math.min(500, Math.max(1, parseInt(sp.get("limit") ?? "30", 10) || 30))
+      : 1;
+    if (!puedeVerHistorial) {
+      for (const k of ["desde", "hasta", "usuario", "incluir_futuras"]) sp.delete(k);
+    }
 
     // Filtros del historial (punto 7.2). Paraguay es UTC−3 todo el año; el
     // offset va escrito porque la tzdata del server puede estar vieja.
@@ -83,8 +95,9 @@ export async function GET(request: NextRequest) {
     const vigente = historial.find((h) => String(h.vigente_desde ?? "") <= ahora) ?? null;
     return NextResponse.json(successResponse({
       vigente,
-      historial,
+      historial: puedeVerHistorial ? historial : [],
       migrado: true,
+      puede_ver_historial: puedeVerHistorial,
     }));
   } catch (err) {
     console.error("[/api/tipos-cambio GET]", err instanceof Error ? err.message : err);

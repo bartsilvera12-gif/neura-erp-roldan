@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useRolErp } from "@/lib/auth/use-rol-erp";
 import AccionesTabla from "@/components/ui/AccionesTabla";
 
 /**
@@ -45,6 +46,7 @@ function fechaHoraPy(iso: string): string {
 
 export default function TiposCambioPage() {
   const { isAdmin } = useIsAdmin();
+  const { facultades, loaded: rolCargado } = useRolErp();
 
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
@@ -107,6 +109,19 @@ export default function TiposCambioPage() {
 
   const limpiar = () => { setDesde(""); setHasta(""); setUsuario(""); };
   const hayFiltros = Boolean(desde || hasta || usuario.trim());
+
+  // «Ver tipos de cambio»: el servidor igual lo controla (no devuelve historial).
+  if (!isAdmin && !rolCargado) return null;
+  if (!isAdmin && !facultades.includes("ver_tipos_cambio")) {
+    return (
+      <div className="mx-auto max-w-5xl p-4 sm:p-6">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          No tenés permiso para ver los tipos de cambio. Pedile al administrador que
+          active «Ver tipos de cambio» en tu perfil.
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">

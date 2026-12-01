@@ -287,7 +287,7 @@ const MENU_STRUCTURE: MenuItem[] = [
       { label: "Comparativo de cotizaciones", href: "/compras/cotizaciones" },
       // Punto 7.2: el historial de cotizaciones. Cargar una nueva se hace desde
       // el Dashboard (7.1), que es donde se mira el dólar todos los días.
-      { label: "Tipos de cambio", href: "/tipos-cambio" },
+      { label: "Tipos de cambio", href: "/tipos-cambio", facultad: "ver_tipos_cambio" },
     ],
   },
   {

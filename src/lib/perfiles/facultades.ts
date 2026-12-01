@@ -26,6 +26,7 @@ export type Facultad =
   | "ver_costos"
   | "cotizar_sin_stock"
   | "ver_ordenes_venta"
+  | "ver_tipos_cambio"
   | "reabrir_caja"
   | "autorizar_descuentos"
   | "ver_todos_presupuestos"
@@ -118,6 +119,16 @@ export const FACULTADES: readonly FacultadInfo[] = [
       "órdenes de venta. Lo que puede hacer con cada venta (anular, cambiar el " +
       "medio de pago, editar) depende de las casillas de Caja y ventas.",
     grupo: "Comercial",
+  },
+  {
+    clave: "ver_tipos_cambio",
+    label: "Ver tipos de cambio",
+    descripcion:
+      "La pantalla Compras → Tipos de cambio con el historial de cotizaciones. " +
+      "El administrador siempre la ve. Sin esta casilla el sistema igual usa la " +
+      "cotización vigente para calcular, pero no se muestra el historial. " +
+      "Cargar cotizaciones sigue siendo solo del administrador.",
+    grupo: "Información",
   },
   {
     clave: "autorizar_descuentos",
