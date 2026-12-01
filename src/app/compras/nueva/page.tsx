@@ -1289,19 +1289,12 @@ export default function NuevaCompraPage() {
                       contra un costo de 32.000 y el margen salía en -266.566%. */}
                   <label className={labelSmClass}>
                     Precio venta {cab.moneda === "USD" ? "(USD)" : "(Gs.)"}{" "}
-                    <span className="font-normal text-gray-400">(opcional)</span>
+                    <span className="font-normal text-gray-400">(solo consulta)</span>
                   </label>
-                  <MontoInput value={nl.precio_venta === "" ? "" : Number(nl.precio_venta) || 0}
-                    onChange={(n) => setNl((p) => ({ ...p, precio_venta: String(n) }))}
-                    placeholder="Opcional" className={inputSmClass}
-                    decimals={cab.moneda === "USD"} />
-                  {cab.moneda === "USD" && (
-                    <p className="mt-1 text-[11px] text-gray-400">
-                      {nlPrecio > 0 && tipoCambioNum > 0
-                        ? `Se guarda en dólares: hoy sale ${formatGs(nlPrecioPYG)}, y si el dólar se mueve el precio acompaña solo.`
-                        : "Se guarda en dólares. El precio en guaraníes se calcula al vender."}
-                    </p>
-                  )}
+                  <div className={`${inputSmClass} cursor-not-allowed bg-slate-50 text-slate-700`}
+                    title="El precio de venta no se modifica desde Compras.">
+                    {nl.precio_venta === "" ? "—" : cab.moneda === "USD" ? `USD ${Number(nl.precio_venta) || 0}` : formatGs(Number(nl.precio_venta) || 0)}
+                  </div>
                 </div>
               </div>
 

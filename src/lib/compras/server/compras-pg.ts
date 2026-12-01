@@ -455,17 +455,13 @@ async function aplicarImpactoLinea(
                      / (COALESCE(stock_actual,0) + $1::numeric)
               ELSE $2::numeric
             END,
-            precio_venta = CASE WHEN $3::numeric > 0 THEN $3::numeric ELSE precio_venta END,
-            -- Si la compra vino en dólares y trae precio de venta, se guarda el
-            -- dólar y precio_venta queda con el guaraní al cambio de ESTA compra.
-            precio_usd = CASE WHEN $6::numeric > 0 THEN $6::numeric ELSE precio_usd END,
+            -- El precio de venta (y precio_usd) NO se modifica desde Compras (ticket 831).
             -- Último costo en dólares (pedido del cliente): la próxima compra
             -- en dólares de este producto arranca con este valor.
-            costo_usd = CASE WHEN $7::numeric > 0 THEN $7::numeric ELSE costo_usd END,
+            costo_usd = CASE WHEN $5::numeric > 0 THEN $5::numeric ELSE costo_usd END,
             updated_at = now()
-      WHERE id = $4::uuid AND empresa_id = $5::uuid`,
-    [it.cantidad, it.costo_unitario, it.precio_venta, it.producto_id, empresaId,
-     Number(it.precio_venta_usd) || 0,
+      WHERE id = $3::uuid AND empresa_id = $4::uuid`,
+    [it.cantidad, it.costo_unitario, it.producto_id, empresaId,
      h.moneda === "USD" ? Number(it.costo_unitario_original) || 0 : 0]
   );
 
@@ -688,14 +684,8 @@ export async function insertCompraConImpacto(
     // de costos.
     void tM;
     // CPP: la compra YA NO pisa costo_promedio (autoridad = ENTRADA de stock).
-    // Solo actualiza precio de venta; el último costo queda en costo_habitual.
-    await client.query(
-      `UPDATE ${tP}
-          SET precio_venta = CASE WHEN $1::numeric > 0 THEN $1::numeric ELSE precio_venta END,
-              updated_at = now()
-        WHERE id = $2::uuid AND empresa_id = $3::uuid`,
-      [d.precio_venta, d.producto_id, empresaId]
-    );
+    // Tampoco toca el precio de venta (ticket 831): es solo consulta en Compras.
+    void tP;
 
     // Mantener relación producto↔proveedor (costo_habitual). No pisa marca.
     await upsertProveedorProducto(
