@@ -106,7 +106,7 @@ export default function FinalizarVentaModal(props: {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-900/50 p-3 backdrop-blur-sm"
       onClick={(e) => { if (e.target === e.currentTarget && !p.guardando) p.onClose(); }}>
-      <div className="my-auto w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl" onKeyDown={onKeyDown}>
+      <div className={`my-auto w-full ${p.forma === "mixto" ? "max-w-5xl" : "max-w-lg"} overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl`} onKeyDown={onKeyDown}>
         <div className="flex items-start justify-between border-b border-slate-100 px-6 py-4">
           <div>
             <h3 className="text-xl font-semibold text-slate-900">Finalizar venta · {fmt(p.total)}</h3>
@@ -158,7 +158,7 @@ export default function FinalizarVentaModal(props: {
             <p className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
               <span className="flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-[11px]">2</span> Forma de pago
             </p>
-            <div className="grid grid-cols-5 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
               {FORMAS.map(({ v, label, Icon }) => {
                 const on = p.forma === v;
                 const deshabilitado = v === "credito" && sinNombre;
