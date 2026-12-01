@@ -199,6 +199,105 @@ export async function crearOReusarRecibo(
   throw new ReciboError("Origen de recibo inválido.");
 }
 
+/**
+ * Recibo único para un cobro agrupado (varias facturas, un solo cheque/pago).
+ * Guarda una línea por factura en `recibos_dinero_items` con el importe
+ * aplicado. Idempotente: si los mismos cobros ya tienen recibo agrupado, se
+ * devuelve ese (evita emitir dos recibos del mismo cheque).
+ */
+export async function crearReciboAgrupado(
+  sb: AppSupabaseClient,
+  empresaId: string,
+  cobroIds: string[],
+  usuario: { id: string | null; nombre: string | null },
+  sucursalId: string | null = null,
+  observaciones: string | null = null
+): Promise<{ recibo: Record<string, unknown>; existed: boolean }> {
+  const ids = [...new Set(cobroIds.filter(Boolean))];
+  if (ids.length === 0) throw new ReciboError("Faltan los cobros del recibo.");
+
+  const cq = await sb
+    .from("cobros_clientes")
+    .select("id, cliente_id, cuenta_por_cobrar_id, venta_id, monto, metodo_pago, referencia, titular, observaciones, entidad_bancaria_id, entidad_nombre_snapshot, anulado_at")
+    .eq("empresa_id", empresaId)
+    .in("id", ids);
+  if (cq.error) throw new ReciboError(cq.error.message, 500);
+  const cobros = (cq.data ?? []) as unknown as {
+    id: string; cliente_id: string; cuenta_por_cobrar_id: string | null; venta_id: string | null; monto: number | string;
+    metodo_pago: string | null; referencia: string | null; titular: string | null; observaciones: string | null;
+    entidad_bancaria_id: string | null; entidad_nombre_snapshot: string | null; anulado_at: string | null;
+  }[];
+  if (cobros.length !== ids.length) throw new ReciboError("Algún cobro no se encontró.", 404);
+  if (cobros.some((c) => c.anulado_at)) throw new ReciboError("Hay un cobro anulado: no se le puede emitir recibo.", 409);
+  if (new Set(cobros.map((c) => c.cliente_id)).size !== 1) throw new ReciboError("Los cobros son de clientes distintos.");
+
+  // ¿Ya hay recibo para alguno de estos cobros?
+  const ya = await sb
+    .from("recibos_dinero_items")
+    .select("recibo_id, cobro_cliente_id")
+    .eq("empresa_id", empresaId)
+    .in("cobro_cliente_id", ids);
+  const previos = (ya.data ?? []) as unknown as { recibo_id: string }[];
+  if (previos.length > 0) {
+    const rid = previos[0].recibo_id;
+    const ex = await sb.from("recibos_dinero").select(RECIBO_COLS).eq("empresa_id", empresaId).eq("id", rid).maybeSingle();
+    if (ex.data) return { recibo: ex.data as unknown as Record<string, unknown>, existed: true };
+  }
+
+  const cuentaIds = cobros.map((c) => c.cuenta_por_cobrar_id).filter((x): x is string => !!x);
+  const ctaQ = await sb
+    .from("cuentas_por_cobrar")
+    .select("id, numero_venta, fecha_vencimiento, saldo, moneda")
+    .eq("empresa_id", empresaId)
+    .in("id", cuentaIds);
+  const cuentas = (ctaQ.data ?? []) as unknown as {
+    id: string; numero_venta: string | null; fecha_vencimiento: string | null; saldo: number | string; moneda: string;
+  }[];
+
+  const primero = cobros[0];
+  const { nombre, documento } = await nombreYDoc(sb, empresaId, primero.cliente_id);
+  const total = cobros.reduce((a, c) => a + (Number(c.monto) || 0), 0);
+  const obsCheque = [
+    primero.entidad_nombre_snapshot ? `Banco: ${primero.entidad_nombre_snapshot}` : "",
+    primero.titular ? `Titular: ${primero.titular}` : "",
+    primero.observaciones ?? "",
+    observaciones ?? "",
+  ].filter(Boolean).join(" · ");
+
+  const { recibo, existed } = await insertarRecibo(sb, empresaId, usuario, {
+    cliente_id: primero.cliente_id,
+    cliente_nombre: nombre,
+    cliente_documento: documento,
+    origen: "cobro_cxc",
+    venta_id: null,
+    cuenta_por_cobrar_id: null,
+    cobro_cliente_id: null,
+    moneda: cuentas[0]?.moneda === "USD" ? "USD" : "PYG",
+    monto: total,
+    metodo_pago: primero.metodo_pago || "efectivo",
+    entidad_bancaria_id: primero.entidad_bancaria_id,
+    referencia: primero.referencia,
+    concepto: `Cobro agrupado de ${cobros.length} factura${cobros.length === 1 ? "" : "s"}`,
+    observaciones: obsCheque || null,
+  }, sucursalId);
+
+  const filas = cobros.map((c) => {
+    const cta = cuentas.find((x) => x.id === c.cuenta_por_cobrar_id);
+    return {
+      recibo_id: String(recibo.id),
+      empresa_id: empresaId,
+      cuenta_por_cobrar_id: c.cuenta_por_cobrar_id,
+      cobro_cliente_id: c.id,
+      numero_documento: cta?.numero_venta ?? null,
+      fecha_vencimiento: cta?.fecha_vencimiento ?? null,
+      importe_aplicado: Number(c.monto) || 0,
+    };
+  });
+  const it = await sb.from("recibos_dinero_items").insert(filas);
+  if (it.error) throw new ReciboError(it.error.message, 500);
+  return { recibo, existed };
+}
+
 type InsertData = {
   cliente_id: string | null;
   cliente_nombre: string;

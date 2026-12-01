@@ -78,7 +78,28 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
     }
   }
 
+  // Recibo agrupado: una línea por factura con el importe aplicado.
+  let items: { numero_documento: string | null; fecha_vencimiento: string | null; importe_aplicado: number | string }[] = [];
+  try {
+    const iq = await ctx.supabase
+      .from("recibos_dinero_items")
+      .select("numero_documento, fecha_vencimiento, importe_aplicado")
+      .eq("empresa_id", ctx.auth.empresa_id)
+      .eq("recibo_id", id)
+      .order("created_at", { ascending: true });
+    items = (iq.data ?? []) as unknown as typeof items;
+  } catch {
+    items = [];
+  }
+
   const moneda = String(r.moneda ?? "PYG");
+  const detalleFacturas = items.length
+    ? `<table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:13px">
+    <thead><tr style="background:#f3f4f6;text-align:left"><th style="padding:6px 8px">Factura</th><th style="padding:6px 8px">Vencimiento</th><th style="padding:6px 8px;text-align:right">Importe aplicado</th></tr></thead>
+    <tbody>${items.map((i) => `<tr style="border-bottom:1px solid #e5e7eb"><td style="padding:6px 8px">${esc(i.numero_documento ?? "—")}</td><td style="padding:6px 8px">${i.fecha_vencimiento ? fmtFecha(i.fecha_vencimiento) : "—"}</td><td style="padding:6px 8px;text-align:right">${fmtMonto(i.importe_aplicado, moneda)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="2" style="padding:6px 8px;text-align:right"><b>Total</b></td><td style="padding:6px 8px;text-align:right"><b>${fmtMonto(r.monto, moneda)}</b></td></tr></tfoot>
+  </table>`
+    : "";
   const metodo = METODO_LBL[String(r.metodo_pago ?? "")] ?? (r.metodo_pago ?? "—");
 
   const html = `<!doctype html>
@@ -128,10 +149,12 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
     <div class="val">${fmtMonto(r.monto, moneda)}</div>
   </div>
 
+  ${detalleFacturas}
+
   <div class="det">
     ${r.concepto ? `<div><b>Concepto:</b> ${esc(r.concepto)}</div>` : ""}
     <div><b>Método de pago:</b> ${esc(metodo)}</div>
-    ${r.referencia ? `<div><b>Referencia:</b> ${esc(r.referencia)}</div>` : ""}
+    ${r.referencia ? `<div><b>${String(r.metodo_pago) === "cheque" ? "Cheque N°" : "Referencia"}:</b> ${esc(r.referencia)}</div>` : ""}
     ${r.observaciones ? `<div><b>Observaciones:</b> ${esc(r.observaciones)}</div>` : ""}
   </div>
 

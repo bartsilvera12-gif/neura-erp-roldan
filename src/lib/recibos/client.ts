@@ -2,7 +2,8 @@ import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session"
 
 type GenerarReciboInput =
   | { origen: "venta_contado"; venta_id: string }
-  | { origen: "cobro_cxc"; cobro_cliente_id: string };
+  | { origen: "cobro_cxc"; cobro_cliente_id: string }
+  | { origen: "cobro_agrupado"; cobro_cliente_ids: string[] };
 
 /**
  * Genera (o reutiliza si ya existe) un recibo de dinero y abre su documento imprimible.

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
-import { crearOReusarRecibo, ReciboError, type OrigenRecibo } from "@/lib/recibos/server/recibos-pg";
+import { crearOReusarRecibo, crearReciboAgrupado, ReciboError, type OrigenRecibo } from "@/lib/recibos/server/recibos-pg";
 
 /**
  * POST /api/recibos-dinero — crea (o reutiliza si ya existe) un recibo de dinero.
@@ -19,6 +19,20 @@ export async function POST(request: NextRequest) {
       body = (await request.json()) as Record<string, unknown>;
     } catch {
       return NextResponse.json(errorResponse("JSON inválido."), { status: 400 });
+    }
+
+    // Recibo único de un cobro agrupado (varias facturas, un solo cheque).
+    if (body.origen === "cobro_agrupado") {
+      const ids = Array.isArray(body.cobro_cliente_ids) ? (body.cobro_cliente_ids as unknown[]).map(String) : [];
+      const r = await crearReciboAgrupado(
+        ctx.supabase,
+        ctx.auth.empresa_id,
+        ids,
+        { id: ctx.auth.user?.id ?? null, nombre: ctx.auth.nombre ?? ctx.auth.user?.email ?? null },
+        ctx.auth.sucursal_id ?? null,
+        body.observaciones ? String(body.observaciones).slice(0, 2000) : null
+      );
+      return NextResponse.json(successResponse(r));
     }
 
     const origen = body.origen as OrigenRecibo;

@@ -11,6 +11,7 @@ import { Check, Loader2 } from "lucide-react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import { generarYAbrirRecibo } from "@/lib/recibos/client";
 import { RegistrarCobroModalCxc } from "@/components/cobros/RegistrarCobroModalCxc";
+import { CobroAgrupadoModal } from "@/components/cobros/CobroAgrupadoModal";
 import Selector from "@/components/ui/Selector";
 import {
   ToggleNutricionConsig,
@@ -59,7 +60,7 @@ const ESTADO_BADGE: Record<string, string> = {
   anulado: "bg-slate-100 text-slate-500",
 };
 const METODO_LABEL: Record<string, string> = {
-  efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", otro: "Otro",
+  efectivo: "Efectivo", transferencia: "Transferencia", tarjeta: "Tarjeta", cheque: "Cheque", otro: "Otro",
 };
 
 function fmtGs(n: number, moneda = "PYG") {
@@ -95,6 +96,9 @@ export default function PagosPage() {
   const [cobrando, setCobrando] = useState<Cuenta | null>(null);
   const [reciboBusy, setReciboBusy] = useState<string | null>(null);
   const [reversarBusy, setReversarBusy] = useState<string | null>(null);
+  // Cobro agrupado: facturas tildadas (todas del mismo cliente).
+  const [sel, setSel] = useState<string[]>([]);
+  const [agrupando, setAgrupando] = useState(false);
 
   const cargar = useCallback(async () => {
     setLoading(true);
@@ -172,6 +176,13 @@ export default function PagosPage() {
     [pendientes]
   );
   const sumCob = useMemo(() => cobradosVista.reduce((a, c) => a + c.monto, 0), [cobradosVista]);
+
+  const seleccionadas = useMemo(() => cuentas.filter((c) => sel.includes(c.id) && c.saldo > 0), [cuentas, sel]);
+  const clienteSel = seleccionadas[0]?.cliente_id ?? null;
+  const totalSel = seleccionadas.reduce((a, c) => a + c.saldo, 0);
+  function alternarSel(c: Cuenta) {
+    setSel((p) => (p.includes(c.id) ? p.filter((x) => x !== c.id) : [...p, c.id]));
+  }
 
   function abrirCobro(c: Cuenta) {
     setCobrando(c);
@@ -310,6 +321,19 @@ export default function PagosPage() {
 
       {error && <div className="rounded-lg bg-red-50 border border-red-200 p-3 text-sm text-red-700">{error}</div>}
 
+      {tab === "pendientes" && seleccionadas.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#4FAEB2]/40 bg-[#4FAEB2]/10 px-4 py-3 text-sm">
+          <div>
+            <span className="font-semibold text-slate-800">{seleccionadas.length} {seleccionadas.length === 1 ? "factura elegida" : "facturas elegidas"}</span>
+            <span className="text-slate-600"> · {seleccionadas[0].cliente_nombre} · Saldo acumulado {fmtGs(totalSel, seleccionadas[0].moneda)}</span>
+          </div>
+          <div className="flex gap-2">
+            <button onClick={() => setSel([])} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-600">Quitar selección</button>
+            <button onClick={() => setAgrupando(true)} className="rounded-lg bg-[#4FAEB2] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#3F8E91]">Cobrar elegidas</button>
+          </div>
+        </div>
+      )}
+
       {loading ? (
         <div className="p-8 flex items-center gap-2 text-sm text-gray-500"><Loader2 className="h-4 w-4 animate-spin" /> Cargando…</div>
       ) : tab === "pendientes" ? (
@@ -321,6 +345,7 @@ export default function PagosPage() {
               <table className="w-full text-left text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr>
+                    <th className="py-3 px-4 font-medium w-8"><span className="sr-only">Elegir</span></th>
                     <th className="py-3 px-4 font-medium">Cliente</th>
                     <th className="py-3 px-4 font-medium">Venta</th>
                     <th className="py-3 px-4 font-medium">Emisión</th>
@@ -335,6 +360,16 @@ export default function PagosPage() {
                 <tbody className="divide-y divide-slate-100">
                   {pendientes.map((c) => (
                     <tr key={c.id} className="hover:bg-slate-50">
+                      <td className="py-3 px-4">
+                        <input
+                          type="checkbox"
+                          aria-label={`Elegir ${c.numero_venta ?? "factura"} para cobro agrupado`}
+                          checked={sel.includes(c.id)}
+                          disabled={!!clienteSel && clienteSel !== c.cliente_id}
+                          onChange={() => alternarSel(c)}
+                          className="h-4 w-4 accent-[#4FAEB2]"
+                        />
+                      </td>
                       <td className="py-3 px-4 text-gray-700">
                         <Link href={`/clientes/${c.cliente_id}/estado-cuenta`} className="hover:text-[#4FAEB2] hover:underline">{c.cliente_nombre}</Link>
                         {c.cliente_codigo && (
@@ -360,7 +395,7 @@ export default function PagosPage() {
                 </tbody>
                 <tfoot>
                   <tr className="border-t-2 border-slate-200 bg-slate-50/90">
-                    <td colSpan={4} className="px-4 py-3">
+                    <td colSpan={5} className="px-4 py-3">
                       <p className="text-xs font-semibold text-slate-700">Suma de la vista</p>
                       <p className="text-[11px] text-slate-500">{pendientes.length} registro{pendientes.length === 1 ? "" : "s"} · recalcula al cambiar fechas o pestaña</p>
                     </td>
@@ -518,7 +553,15 @@ export default function PagosPage() {
         onExito={async () => { setToast("Pago registrado"); setTimeout(() => setToast(null), 2800); await cargar(); }}
       />
 
-
+      <CobroAgrupadoModal
+        open={agrupando}
+        cuentas={seleccionadas.map((c) => ({
+          id: c.id, numero_venta: c.numero_venta, fecha_vencimiento: c.fecha_vencimiento,
+          saldo: c.saldo, moneda: c.moneda, cliente_nombre: c.cliente_nombre,
+        }))}
+        onClose={() => { setAgrupando(false); setSel([]); }}
+        onExito={async () => { setToast("Cobro agrupado registrado"); setTimeout(() => setToast(null), 2800); await cargar(); }}
+      />
     </div>
   );
 }
