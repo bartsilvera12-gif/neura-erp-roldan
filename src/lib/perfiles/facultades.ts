@@ -32,7 +32,8 @@ export type Facultad =
   | "ver_todos_presupuestos"
   | "modificar_inventario"
   | "crear_transferencias"
-  | "solo_imprimir_inventario";
+  | "solo_imprimir_inventario"
+  | "ver_historial_productos";
 
 export interface FacultadInfo {
   clave: Facultad;
@@ -175,6 +176,16 @@ export const FACULTADES: readonly FacultadInfo[] = [
       "también tiene «Modificar inventario», esa casilla manda.",
     grupo: "Inventario",
   },
+  {
+    clave: "ver_historial_productos",
+    label: "Ver historial de productos",
+    descripcion:
+      "Consultar el historial de un producto (compras, ventas, movimientos de " +
+      "stock, transferencias y cambios de precio), en la ficha del producto y " +
+      "desde presupuestos y caja. Solo lectura: no permite modificar inventario. " +
+      "El administrador siempre lo ve.",
+    grupo: "Inventario",
+  },
 ] as const;
 
 const CLAVES = new Set<string>(FACULTADES.map((f) => f.clave));
@@ -208,6 +219,6 @@ export function facultadesDeNivel(nivel: "administrador" | "supervisor" | "usuar
   // «Modificar inventario» NO va por nivel (pedido del cliente): quien no
   // tiene la casilla en su perfil ve e imprime, no modifica. El supervisor
   // sigue pudiendo crear transferencias como antes de la casilla.
-  if (nivel === "supervisor") return ["anular_venta", "autorizar_devolucion", "reabrir_caja", "crear_transferencias"];
+  if (nivel === "supervisor") return ["anular_venta", "autorizar_devolucion", "reabrir_caja", "crear_transferencias", "ver_historial_productos"];
   return [];
 }

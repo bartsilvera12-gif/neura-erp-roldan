@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
+import { useFacultades } from "@/lib/perfiles/use-facultades";
 
 /**
  * Lo que va debajo del detalle de un producto (pedido del cliente): el precio
@@ -81,8 +82,11 @@ export default function HistorialProducto({ productoId, soloGeneral = false }: {
   const [desde, setDesde] = useState("");
   const [hasta, setHasta] = useState("");
   const [buscar, setBuscar] = useState("");
+  const { tiene: tieneFacultad, cargando: cargandoFacultades } = useFacultades();
+  const puedeVer = tieneFacultad("ver_historial_productos");
 
   useEffect(() => {
+    if (cargandoFacultades || !puedeVer) return;
     let vivo = true;
     fetchWithSupabaseSession(`/api/productos/${productoId}/historial`, { cache: "no-store" })
       .then(async (r) => {
@@ -93,8 +97,11 @@ export default function HistorialProducto({ productoId, soloGeneral = false }: {
       })
       .catch(() => { if (vivo) setError("Error de red al cargar el historial."); });
     return () => { vivo = false; };
-  }, [productoId]);
+  }, [productoId, cargandoFacultades, puedeVer]);
 
+  if (!cargandoFacultades && !puedeVer) {
+    return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">No tenés permiso para ver el historial de productos.</div>;
+  }
   if (error) return <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>;
   if (!dCrudo) return <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-400 animate-pulse">Armando el historial del producto…</div>;
 

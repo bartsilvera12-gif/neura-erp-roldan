@@ -30,6 +30,9 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const sb = ctx.supabase;
     const emp = ctx.auth.empresa_id;
+    if (!(await tieneFacultad(sb, ctx.auth, "ver_historial_productos"))) {
+      return NextResponse.json(errorResponse("No tenés permiso para ver el historial de productos."), { status: 403 });
+    }
     const verCostos = await tieneFacultad(sb, ctx.auth, "ver_costos");
 
     const pq = await sb.from("productos").select("*").eq("empresa_id", emp).eq("id", id).maybeSingle();
