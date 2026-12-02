@@ -15,7 +15,7 @@ export type CxcRef = {
   cliente_nombre?: string | null;
 };
 
-type Entidad = { id: string; codigo: string | null; nombre: string; tipo: string | null };
+type Entidad = { id: string; codigo: string | null; nombre: string; tipo: string | null; activo?: boolean | null };
 
 const METODOS = ["efectivo", "transferencia", "tarjeta", "cheque", "otro"] as const;
 const METODO_LABEL: Record<string, string> = {
@@ -47,8 +47,8 @@ export function RegistrarCobroModalCxc({
   const [titular, setTitular] = useState("");
   const [entidadId, setEntidadId] = useState("");
   const [entidades, setEntidades] = useState<Entidad[]>([]);
-  const [vencCheque, setVencCheque] = useState("");
-  const [titularDefault, setTitularDefault] = useState("");
+  const [fechaEmision, setFechaEmision] = useState("");
+  const [fechaCobro, setFechaCobro] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Tras un cobro exitoso, se ofrece generar el recibo (paso opcional).
@@ -60,7 +60,8 @@ export function RegistrarCobroModalCxc({
       setMetodo("efectivo");
       setReferencia("");
       setTitular("");
-      setVencCheque("");
+      setFechaEmision("");
+      setFechaCobro("");
       setEntidadId("");
       setError(null);
       setCobroOk(null);
@@ -70,23 +71,9 @@ export function RegistrarCobroModalCxc({
   // Entidades bancarias (mismo origen que Caja) para Transferencia/Tarjeta.
   useEffect(() => {
     if (!open) return;
-    fetchWithSupabaseSession("/api/entidades-bancarias", { cache: "no-store" })
+    fetchWithSupabaseSession("/api/entidades-bancarias?todas=1", { cache: "no-store" })
       .then((r) => r.json())
       .then((j) => { if (j?.success && Array.isArray(j.data?.entidades)) setEntidades(j.data.entidades as Entidad[]); })
-      .catch(() => {});
-  }, [open]);
-
-  // Titular predeterminado de cheques (Configuración → Cobranzas).
-  useEffect(() => {
-    if (!open) return;
-    fetchWithSupabaseSession("/api/configuracion/cobros", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((j) => {
-        if (!j?.success) return;
-        const n = String(j.data?.cheque_titular_nombre ?? "").trim();
-        const d = String(j.data?.cheque_titular_documento ?? "").trim();
-        setTitularDefault(n ? (d ? `${n} - CI ${d}` : n) : "");
-      })
       .catch(() => {});
   }, [open]);
 
@@ -96,6 +83,9 @@ export function RegistrarCobroModalCxc({
   const pideBanco = metodo === "transferencia" || metodo === "tarjeta" || esCheque;
   // Para transferencia: banco/billetera. Para tarjeta: procesadora/tarjeta/banco.
   const entidadesFiltradas = entidades.filter((e) => {
+    // Cheque: todos los bancos registrados (activos o no). El resto, solo activas.
+    if (esCheque) return e.tipo === "banco";
+    if (e.activo === false) return false;
     if (metodo === "transferencia") return e.tipo === "banco" || e.tipo === "billetera" || e.tipo == null;
     if (metodo === "tarjeta") return e.tipo === "tarjeta" || e.tipo === "banco" || e.tipo == null;
     return true;
@@ -124,7 +114,12 @@ export function RegistrarCobroModalCxc({
           titular: pideBanco ? (titular.trim() || null) : null,
           observaciones: !pideBanco && metodo === "otro"
             ? (referencia.trim() || null)
-            : esCheque && vencCheque ? `Vencimiento del cheque: ${vencCheque}` : null,
+            : esCheque
+              ? ([
+                  fechaEmision ? `Fecha de emisión del cheque: ${fechaEmision}` : "",
+                  fechaCobro ? `Fecha de cobro del cheque: ${fechaCobro}` : "",
+                ].filter(Boolean).join(" · ") || null)
+              : null,
           entidad_nombre_snapshot: pideBanco ? entidadNombre : null,
         }),
       });
@@ -214,18 +209,19 @@ export function RegistrarCobroModalCxc({
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">Titular (opcional)</label>
                   <input value={titular} onChange={(e) => setTitular(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder={esCheque ? "Titular del cheque" : "Titular de la cuenta/tarjeta"} />
-                  {esCheque && titularDefault && titular !== titularDefault && (
-                    <button type="button" onClick={() => setTitular(titularDefault)} className="mt-1 text-xs text-[#4FAEB2] hover:underline">
-                      Usar titular predeterminado: {titularDefault}
-                    </button>
-                  )}
                 </div>
               )}
               {esCheque && (
-                <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Vencimiento del cheque <span className="text-gray-400 font-normal">(opcional)</span></label>
-                  <input type="date" value={vencCheque} onChange={(e) => setVencCheque(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
-                </div>
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Fecha de emisión <span className="text-gray-400 font-normal">(opcional)</span></label>
+                    <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Fecha de cobro <span className="text-gray-400 font-normal">(opcional)</span></label>
+                    <input type="date" value={fechaCobro} onChange={(e) => setFechaCobro(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
+                  </div>
+                </>
               )}
             </div>
             <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 border-t border-slate-200 px-5 py-4">
