@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
 import Selector from "@/components/ui/Selector";
 import {
   FORMA_PAGO_CONTADO,
@@ -13,6 +15,7 @@ function fmtGs(n: number) {
   return "Gs. " + (Number(n) || 0).toLocaleString("es-PY", { maximumFractionDigits: 0 });
 }
 
+const FORMA_PAGO_CREDITO = "Crédito a 30 días";
 const ANTICIPO_RETIRAR = "Anticipo del {anticipo}% y saldo al retirar";
 const ANTICIPO_ENTREGA = "Anticipo del {anticipo}% y saldo contra entrega";
 /** Hasta 50% (pedido del cliente). */
@@ -40,7 +43,10 @@ export default function CondicionPago({
   total,
   inputClass,
   labelClass,
+  clienteId,
 }: {
+  /** Cliente elegido: su condición (contado/crédito) de la ficha queda fija. */
+  clienteId?: string | null;
   formaPago: string;
   setFormaPago: (v: string) => void;
   formasPermitidas: readonly FormaPagoOpcion[];
@@ -53,12 +59,31 @@ export default function CondicionPago({
   inputClass: string;
   labelClass: string;
 }) {
+  // Condición de la ficha del cliente (la misma que toma Nueva venta).
+  const [condicionFija, setCondicionFija] = useState<"CONTADO" | "CREDITO" | null>(null);
+  useEffect(() => {
+    if (!clienteId) { setCondicionFija(null); return; }
+    let vivo = true;
+    fetchWithSupabaseSession(`/api/clientes/${clienteId}/credito`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => { if (vivo) setCondicionFija(j?.success ? (j.data?.credito?.condicion ?? null) : null); })
+      .catch(() => { if (vivo) setCondicionFija(null); });
+    return () => { vivo = false; };
+  }, [clienteId]);
+
+  useEffect(() => {
+    if (condicionFija === "CREDITO" && !esFormaCredito(formaPago)) setFormaPago(FORMA_PAGO_CREDITO);
+    if (condicionFija === "CONTADO" && (esFormaCredito(formaPago) || formaPago.trim() === "")) setFormaPago(FORMA_PAGO_CONTADO);
+  }, [condicionFija, formaPago, setFormaPago]);
+
   const conAnticipo = pideAnticipo(formaPago) && !esFormaCredito(formaPago);
   // La forma «de base»: lo que se ve en el desplegable.
   const base = conAnticipo
     ? (formaPago === ANTICIPO_ENTREGA ? "Contado contra entrega" : FORMA_PAGO_CONTADO)
     : formaPago;
-  const opciones = formasPermitidas.filter((f) => !pideAnticipo(f.valor));
+  const opciones = formasPermitidas
+    .filter((f) => !pideAnticipo(f.valor))
+    .filter((f) => condicionFija !== "CONTADO" || !esFormaCredito(f.valor));
   const esCredito = esFormaCredito(base);
 
   function elegirBase(v: string) {
@@ -92,6 +117,7 @@ export default function CondicionPago({
         <Selector
           value={esFormaPagoConocida(base) || base === "" ? base : "__otra__"}
           onChange={(e) => elegirBase(e.target.value === "__otra__" ? formaPago : e.target.value)}
+          disabled={condicionFija === "CREDITO"}
           className={`${inputClass} bg-white`}
         >
           <option value="">— Elegir —</option>
@@ -104,6 +130,11 @@ export default function CondicionPago({
             <option value="__otra__">{base} (cargada a mano)</option>
           )}
         </Selector>
+        {condicionFija && (
+          <p className="mt-1 text-[11px] text-slate-500">
+            Condición fijada por la ficha del cliente: {condicionFija === "CREDITO" ? "crédito" : "contado"}.
+          </p>
+        )}
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">

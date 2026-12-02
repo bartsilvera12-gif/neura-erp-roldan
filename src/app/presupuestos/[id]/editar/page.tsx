@@ -905,6 +905,7 @@ export default function EditarPresupuestoPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <CondicionPago
+              clienteId={clienteId || null}
               formaPago={formaPago}
               setFormaPago={setFormaPago}
               formasPermitidas={FORMAS_PAGO}
