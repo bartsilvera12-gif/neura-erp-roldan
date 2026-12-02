@@ -1792,8 +1792,10 @@ export default function NuevaVentaPage() {
         {
           items,
           moneda,
-          tipo_cambio:  tipoCambioNum,
-          subtotal:     totalSubtotal,
+          // Si hay productos en dólares cobrados en Gs., queda registrada la
+          // cotización de venta con la que se convirtieron. Si no, 1.
+          tipo_cambio:  moneda === "GS" && hayLineaEnDolares && tcVenta && tcVenta > 0 ? tcVenta : tipoCambioNum,
+          subtotal:    totalSubtotal,
           monto_iva:    totalIva,
           total:        totalGeneral,
           tipo_venta:   tipoVenta,
