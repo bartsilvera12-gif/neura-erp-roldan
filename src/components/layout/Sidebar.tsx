@@ -91,9 +91,10 @@ function filtrarHijosPorFacultad(item: MenuItem, esAdmin: boolean, facultades: r
     facultades.includes("solo_imprimir_inventario") && !facultades.includes("modificar_inventario");
   return {
     ...item,
-    children: item.children.filter((c) =>
-      soloImprimir ? !!c.imprimible : !c.facultad || facultades.includes(c.facultad)
-    ),
+    children: item.children.filter((c) => {
+      if (c.facultad && !facultades.includes(c.facultad)) return false;
+      return soloImprimir ? !!c.imprimible : true;
+    }),
   };
 }
 
@@ -191,7 +192,9 @@ const MENU_STRUCTURE: MenuItem[] = [
   ]},
   { key: "inventario", slug: "inventario", label: "Inventario", href: "/inventario", icon: Package, children: [
     { label: "Productos", href: "/inventario", imprimible: true },
-    { label: "Movimientos", href: "/inventario/movimientos" },
+    { label: "Movimientos", href: "/inventario/movimientos", exactMatch: true },
+    // Solo consulta: lo ve quien tenga «Ver historial de productos» (el administrador siempre).
+    { label: "Historial de productos", href: "/inventario/movimientos/historial", facultad: "ver_historial_productos", imprimible: true },
     { label: "Ajustes", href: "/inventario/ajustes", facultad: "modificar_inventario" },
     { label: "Valoración", href: "/inventario/valoracion" },
     // Punto 10.5. Vive en Inventario y no en Reportes porque no es un informe

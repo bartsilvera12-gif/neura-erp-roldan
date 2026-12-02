@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuth, getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
@@ -13,9 +14,17 @@ import { bloqueoMovimientoManualInventario } from "@/lib/inventario/server/guard
  */
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
+
+    // El historial completo de un producto (pantalla «Historial de productos»)
+    // pide la casilla del perfil; el administrador siempre puede. Solo lectura.
+    if (new URL(request.url).searchParams.get("completo") === "1") {
+      if (!(await tieneFacultad(ctx.supabase, ctx.auth, "ver_historial_productos"))) {
+        return NextResponse.json(errorResponse("No tenés permiso para ver el historial de productos."), { status: 403 });
+      }
+    }
 
     // Filtros opcionales para el historial por producto (solo lectura). Sin
     // ellos, la lista general sigue trayendo los últimos 500.
