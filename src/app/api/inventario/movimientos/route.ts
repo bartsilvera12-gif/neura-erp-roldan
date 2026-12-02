@@ -97,13 +97,124 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Datos comerciales (solo en el historial completo de un producto): cliente
+    // o proveedor, N° de factura, precio unitario y total de la línea, tomados
+    // de la venta/compra original (lo efectivamente facturado, con descuentos).
+    type Comercial = {
+      contraparte: string | null;
+      comprobante: string | null;
+      precio_unitario: number | null;
+      total_linea: number | null;
+    };
+    const comercialPorMov = new Map<string, Comercial>();
+    if (completo && productoId && filas.length) {
+      try {
+        const verCostos = await tieneFacultad(ctx.supabase, ctx.auth, "ver_costos");
+        const numDe = (ref: unknown, pref: string) =>
+          new RegExp(`${pref}-\\d+`).exec(String(ref ?? ""))?.[0] ?? null;
+        const numsVta = new Set<string>();
+        const numsComp = new Set<string>();
+        for (const m of filas) {
+          const v = numDe(m.referencia, "VTA");
+          if (v) numsVta.add(v);
+          const c = numDe(m.referencia, "COMP");
+          if (c) numsComp.add(c);
+        }
+
+        type Fila = Record<string, unknown>;
+        const ventas: Fila[] = numsVta.size
+          ? (((await ctx.supabase.from("ventas")
+              .select("id, numero_control, cliente_id, factura_id")
+              .eq("empresa_id", empresaId).in("numero_control", [...numsVta])).data ?? []) as Fila[])
+          : [];
+        const ventaIds = ventas.map((v) => String(v.id));
+        const items: Fila[] = ventaIds.length
+          ? (((await ctx.supabase.from("ventas_items")
+              .select("venta_id, cantidad, precio_venta, total_linea")
+              .eq("empresa_id", empresaId).eq("producto_id", productoId).in("venta_id", ventaIds)).data ?? []) as Fila[])
+          : [];
+        const factIds = [...new Set(ventas.map((v) => v.factura_id).filter(Boolean).map(String))];
+        const facturas: Fila[] = factIds.length
+          ? (((await ctx.supabase.from("facturas")
+              .select("id, numero_factura, cliente_razon_social")
+              .eq("empresa_id", empresaId).in("id", factIds)).data ?? []) as Fila[])
+          : [];
+        const cliIds = [...new Set(ventas.map((v) => v.cliente_id).filter(Boolean).map(String))];
+        const clientes: Fila[] = cliIds.length
+          ? (((await ctx.supabase.from("clientes").select("*")
+              .eq("empresa_id", empresaId).in("id", cliIds)).data ?? []) as Fila[])
+          : [];
+        const txt = (v: unknown) => (v == null || String(v).trim() === "" ? null : String(v).trim());
+        const nomCli = new Map(clientes.map((c) => [
+          String(c.id),
+          txt(c.nombre_facturacion) ?? txt(c.empresa) ?? txt(c.nombre_contacto) ?? txt(c.nombre),
+        ]));
+        const factPorId = new Map(facturas.map((f) => [String(f.id), f]));
+        const ventaPorNum = new Map(ventas.map((v) => [String(v.numero_control), v]));
+        // Una venta puede tener el mismo producto en varias líneas: se reparten
+        // por cantidad igual y, si no hay, por orden.
+        const pendientes = new Map<string, Fila[]>();
+        for (const it of items) {
+          const k = String(it.venta_id);
+          pendientes.set(k, [...(pendientes.get(k) ?? []), it]);
+        }
+        const tomar = (ventaId: string, cantidad: number): Fila | null => {
+          const lista = pendientes.get(ventaId) ?? [];
+          if (!lista.length) return null;
+          let idx = lista.findIndex((i) => Number(i.cantidad) === cantidad);
+          if (idx < 0) idx = 0;
+          const [it] = lista.splice(idx, 1);
+          if (!lista.length && items.length) pendientes.set(ventaId, items.filter((i) => String(i.venta_id) === ventaId));
+          return it;
+        };
+
+        const compras: Fila[] = numsComp.size
+          ? (((await ctx.supabase.from("compras")
+              .select("numero_control, numero_factura, proveedor_nombre, cantidad, costo_unitario")
+              .eq("empresa_id", empresaId).eq("producto_id", productoId)
+              .in("numero_control", [...numsComp])).data ?? []) as Fila[])
+          : [];
+        const compraPorNum = new Map(compras.map((c) => [String(c.numero_control), c]));
+
+        // Las filas vienen de la más nueva a la más vieja: las líneas repetidas
+        // se asignan en ese mismo orden.
+        for (const m of filas) {
+          const nv = numDe(m.referencia, "VTA");
+          const nc = numDe(m.referencia, "COMP");
+          const cant = Math.abs(Number(m.cantidad) || 0);
+          if (nv && ventaPorNum.has(nv)) {
+            const v = ventaPorNum.get(nv)!;
+            const f = v.factura_id ? factPorId.get(String(v.factura_id)) : undefined;
+            const it = tomar(String(v.id), cant);
+            comercialPorMov.set(String(m.id), {
+              contraparte: txt(f?.cliente_razon_social) ?? (v.cliente_id ? nomCli.get(String(v.cliente_id)) ?? null : "Consumidor final"),
+              comprobante: txt(f?.numero_factura) ?? nv,
+              precio_unitario: it ? Number(it.precio_venta) || 0 : null,
+              total_linea: it ? Number(it.total_linea) || 0 : null,
+            });
+          } else if (nc && compraPorNum.has(nc)) {
+            const c = compraPorNum.get(nc)!;
+            const costo = verCostos ? Number(c.costo_unitario) || 0 : null;
+            comercialPorMov.set(String(m.id), {
+              contraparte: txt(c.proveedor_nombre),
+              comprobante: txt(c.numero_factura) ?? nc,
+              precio_unitario: costo,
+              total_linea: costo == null ? null : Math.round(costo * (Number(c.cantidad) || cant) * 100) / 100,
+            });
+          }
+        }
+      } catch (e) {
+        console.error("[/api/inventario/movimientos] datos comerciales", e instanceof Error ? e.message : e);
+      }
+    }
+
     const movimientos = filas.map((m) => {
       const guardado = String(m.usuario_nombre ?? "").trim();
       const usuario_nombre =
         porId.get(String(m.created_by ?? "")) ??
         porEmail.get(guardado.toLowerCase()) ??
         (guardado || null);
-      return { ...m, usuario_nombre };
+      return { ...m, usuario_nombre, ...(comercialPorMov.get(String(m.id)) ?? {}) };
     });
 
     return NextResponse.json(successResponse({ movimientos }));

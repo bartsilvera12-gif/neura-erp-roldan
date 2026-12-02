@@ -21,7 +21,13 @@ type Mov = {
   ubicacion_id: string | null;
   stock_antes: number | null;
   stock_despues: number | null;
+  contraparte?: string | null;
+  comprobante?: string | null;
+  precio_unitario?: number | null;
+  total_linea?: number | null;
 };
+
+const gs = (v: number | null | undefined) => (v == null ? "—" : `Gs. ${Math.round(v).toLocaleString("es-PY")}`);
 
 type Ubicacion = { id: string; nombre: string };
 
@@ -120,7 +126,13 @@ export default function HistorialProductoPage() {
           setError("No se pudo cargar el historial.");
           setMovs([]);
         } else {
-          setMovs(((j.data?.movimientos ?? []) as Mov[]).map((m) => ({ ...m, cantidad: Number(m.cantidad), costo_unitario: Number(m.costo_unitario) })));
+          setMovs(((j.data?.movimientos ?? []) as Mov[]).map((m) => ({
+            ...m,
+            cantidad: Number(m.cantidad),
+            costo_unitario: Number(m.costo_unitario),
+            precio_unitario: m.precio_unitario == null ? null : Number(m.precio_unitario),
+            total_linea: m.total_linea == null ? null : Number(m.total_linea),
+          })));
         }
       })
       .catch(() => !cancelled && setError("No se pudo cargar el historial."))
@@ -232,13 +244,17 @@ export default function HistorialProductoPage() {
           <AccionesTabla
             titulo={`Historial ${producto.sku}`}
             archivo={`historial-${producto.sku}`}
-            columnas={["Fecha", "Tipo", "Cantidad", "Origen", "Referencia", "Depósito", "Stock después", "Usuario"]}
+            columnas={["Fecha", "Tipo", "Cantidad", "Origen", "Referencia", "Cliente / Proveedor", "Factura / Comprobante", "Precio unitario", "Total", "Depósito", "Stock después", "Usuario"]}
             filas={movs.map((m) => [
               formatFecha(m.fecha),
               m.tipo,
               signada(m),
               origenLabel[m.origen] ?? m.origen,
               m.referencia ?? "",
+              m.contraparte ?? "",
+              m.comprobante ?? "",
+              m.precio_unitario ?? "",
+              m.total_linea ?? "",
               nombreDeposito(m.ubicacion_id),
               m.stock_despues ?? "",
               m.usuario_nombre ?? "",
@@ -249,7 +265,7 @@ export default function HistorialProductoPage() {
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-sm">
+          <table className="w-full min-w-[1200px] text-left text-sm">
             <thead className="bg-slate-50 text-xs text-slate-500">
               <tr className="border-b border-slate-200">
                 <th className="py-2 pl-4 pr-4 font-medium">Fecha</th>
@@ -257,6 +273,10 @@ export default function HistorialProductoPage() {
                 <th className="py-2 pr-4 text-right font-medium">Cantidad</th>
                 <th className="py-2 pr-4 font-medium">Origen</th>
                 <th className="py-2 pr-4 font-medium">Referencia</th>
+                <th className="py-2 pr-4 font-medium">Cliente / Proveedor</th>
+                <th className="py-2 pr-4 font-medium">Factura</th>
+                <th className="py-2 pr-4 text-right font-medium">Precio unit.</th>
+                <th className="py-2 pr-4 text-right font-medium">Total</th>
                 <th className="py-2 pr-4 font-medium">Depósito</th>
                 <th className="py-2 pr-4 text-right font-medium">Stock después</th>
                 <th className="py-2 pr-4 font-medium">Usuario</th>
@@ -264,13 +284,13 @@ export default function HistorialProductoPage() {
             </thead>
             <tbody>
               {!producto ? (
-                <tr><td colSpan={8} className="py-12 text-center text-gray-400">Buscá un artículo por código o nombre para ver su historial</td></tr>
+                <tr><td colSpan={12} className="py-12 text-center text-gray-400">Buscá un artículo por código o nombre para ver su historial</td></tr>
               ) : cargando ? (
-                <tr><td colSpan={8} className="py-12 text-center text-gray-400">Cargando…</td></tr>
+                <tr><td colSpan={12} className="py-12 text-center text-gray-400">Cargando…</td></tr>
               ) : error ? (
-                <tr><td colSpan={8} className="py-12 text-center text-red-500">{error}</td></tr>
+                <tr><td colSpan={12} className="py-12 text-center text-red-500">{error}</td></tr>
               ) : movs.length === 0 ? (
-                <tr><td colSpan={8} className="py-12 text-center text-gray-400">Sin movimientos para los filtros elegidos</td></tr>
+                <tr><td colSpan={12} className="py-12 text-center text-gray-400">Sin movimientos para los filtros elegidos</td></tr>
               ) : (
                 movs.map((m) => {
                   const s = signada(m);
@@ -285,6 +305,10 @@ export default function HistorialProductoPage() {
                       </td>
                       <td className="py-2 pr-4 text-xs text-slate-500">{origenLabel[m.origen] ?? m.origen}</td>
                       <td className="py-2 pr-4 font-mono text-[11px] text-slate-400">{m.referencia || "—"}</td>
+                      <td className="py-2 pr-4 text-xs text-slate-700">{m.contraparte ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 font-mono text-[11px] text-slate-500">{m.comprobante ?? "—"}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 text-right text-xs tabular-nums text-slate-600">{gs(m.precio_unitario)}</td>
+                      <td className="whitespace-nowrap py-2 pr-4 text-right text-xs font-semibold tabular-nums text-slate-700">{gs(m.total_linea)}</td>
                       <td className="py-2 pr-4 text-xs text-slate-500">{nombreDeposito(m.ubicacion_id)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600">{m.stock_despues ?? "—"}</td>
                       <td className="py-2 pr-4 text-xs text-slate-500">{m.usuario_nombre ?? "—"}</td>
