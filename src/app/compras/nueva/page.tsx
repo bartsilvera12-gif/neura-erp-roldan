@@ -27,6 +27,11 @@ import { MAX_ITEMS_COMPRA, mensajeTopeCompra } from "@/lib/compras/tope";
 function formatGs(valor: number) {
   return `Gs. ${Math.round(valor).toLocaleString("es-PY")}`;
 }
+/** Importe en dólares (2 decimales) a partir de guaraníes y una cotización. */
+function formatUsdDesdeGs(gs: number, tc: number) {
+  if (!(tc > 0)) return "—";
+  return `USD ${(gs / tc).toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
 function margenColor(m: number) {
   if (m >= 40) return "text-green-600";
   if (m >= 20) return "text-yellow-600";
@@ -485,6 +490,10 @@ export default function NuevaCompraPage() {
 
   // ── Cálculos de la línea en curso ──────────────────────────────────────────
   const tipoCambioNum = cab.moneda === "USD" ? parseFloat(cab.tipo_cambio) || 0 : 1;
+  // Cotización de venta para mostrar los importes también en dólares: la de la
+  // compra si es en USD; si es en guaraníes, la vigente.
+  const tcMostrar = cab.moneda === "USD" ? tipoCambioNum : (tcVigente?.venta ?? 0);
+  const usdDe = (gs: number) => formatUsdDesdeGs(gs, tcMostrar);
   const nlCant = parseFloat(nl.cantidad) || 0;
   const nlCostoInput = parseFloat(nl.costo_unitario_input) || 0;
   /**
@@ -1152,10 +1161,19 @@ export default function NuevaCompraPage() {
                           )}
                         </td>
                         <td className="py-2 px-3 text-right tabular-nums">{l.cantidad}</td>
-                        <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.costo_unitario_pyg)}</td>
+                        <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.costo_unitario_pyg)}
+                          <div className="text-[11px] text-emerald-700">
+                            {cab.moneda === "USD" && l.costo_unitario_input > 0
+                              ? `USD ${l.costo_unitario_input.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+                              : usdDe(l.costo_unitario_pyg)}
+                          </div>
+                        </td>
                         <td className="py-2 px-3 text-xs text-gray-500">{ivaLabel[l.iva_tipo]}</td>
                         <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.precio_venta)}</td>
-                        <td className="py-2 px-3 text-right tabular-nums font-semibold text-gray-800">{formatGs(l.total)}</td>
+                        <td className="py-2 px-3 text-right tabular-nums font-semibold text-gray-800">
+                          {formatGs(l.total)}
+                          <div className="text-[11px] font-normal text-emerald-700">{usdDe(l.total)}</div>
+                        </td>
                         <td className="py-2 px-3 text-right">
                           <button type="button" onClick={() => handleQuitarLinea(i)}
                             className="text-red-500 hover:text-red-700 text-xs font-medium" aria-label="Quitar línea">
@@ -1170,7 +1188,10 @@ export default function NuevaCompraPage() {
                       <td className="py-2 px-3 text-xs font-semibold uppercase tracking-wide text-gray-500" colSpan={5}>
                         Total compra ({lineas.length} {lineas.length === 1 ? "ítem" : "ítems"})
                       </td>
-                      <td className="py-2 px-3 text-right tabular-nums font-bold text-[#4FAEB2]">{formatGs(totales.total)}</td>
+                      <td className="py-2 px-3 text-right tabular-nums font-bold text-[#4FAEB2]">
+                        {formatGs(totales.total)}
+                        <div className="text-[11px] font-normal text-emerald-700">{usdDe(totales.total)}</div>
+                      </td>
                       <td />
                     </tr>
                   </tfoot>
@@ -1346,8 +1367,9 @@ export default function NuevaCompraPage() {
               {(nlSubtotal > 0 || nlMargen !== null) && (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-gray-500">
                   {cab.moneda === "USD" && nlCostoPYG > 0 && <span>≈ {formatGs(nlCostoPYG)}/u</span>}
-                  {nlSubtotal > 0 && <span>Subtotal: <strong className="text-gray-700">{formatGs(nlSubtotal)}</strong></span>}
-                  {nlSubtotal > 0 && <span>Total línea: <strong className="text-gray-700">{formatGs(nlTotal)}</strong></span>}
+                  {nlCostoPYG > 0 && <span>Costo unit.: <strong className="text-gray-700">{formatGs(nlCostoPYG)} · {cab.moneda === "USD" ? `USD ${nlCostoInput.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : usdDe(nlCostoPYG)}</strong></span>}
+                  {nlSubtotal > 0 && <span>Subtotal: <strong className="text-gray-700">{formatGs(nlSubtotal)} · {usdDe(nlSubtotal)}</strong></span>}
+                  {nlSubtotal > 0 && <span>Total línea: <strong className="text-gray-700">{formatGs(nlTotal)} · {usdDe(nlTotal)}</strong></span>}
                   {nlMargen !== null && <span className={margenColor(nlMargen)}>Margen: {nlMargen.toFixed(1)}%</span>}
                 </div>
               )}
@@ -1371,10 +1393,12 @@ export default function NuevaCompraPage() {
                 <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-3 text-center">
                   <p className="text-xs text-gray-400 mb-1">Subtotal (sin IVA)</p>
                   <p className="text-sm font-semibold tabular-nums text-gray-700">{formatGs(totales.subtotal)}</p>
+                  <p className="text-xs tabular-nums text-emerald-700">{usdDe(totales.subtotal)}</p>
                 </div>
                 <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-3 text-center">
                   <p className="text-xs text-gray-400 mb-1">IVA</p>
                   <p className="text-sm font-semibold tabular-nums text-gray-700">{formatGs(totales.iva)}</p>
+                  <p className="text-xs tabular-nums text-emerald-700">{usdDe(totales.iva)}</p>
                 </div>
               </div>
               <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-3">
@@ -1396,6 +1420,7 @@ export default function NuevaCompraPage() {
               <div className="bg-[#4FAEB2] text-white rounded-lg px-3 py-3 text-center">
                 <p className="text-xs text-gray-200 mb-1">Total a pagar</p>
                 <p className="text-lg font-bold tabular-nums">{formatGs(totalAPagar)}</p>
+                <p className="text-sm tabular-nums">{usdDe(totalAPagar)}</p>
               </div>
             </section>
           )}
