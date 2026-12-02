@@ -124,7 +124,8 @@ export default function CajaControlPanel({ onStateChange }: Props) {
     observacion: string | null,
     numeroCaja: number,
     arqueo: ArqueoItem[] | null,
-    responsables: string[]
+    responsables: string[],
+    recuperarDeCajaId: string | null
   ) {
     const r = await fetch("/api/caja/abrir", {
       method: "POST",
@@ -136,6 +137,7 @@ export default function CajaControlPanel({ onStateChange }: Props) {
         numero_caja: numeroCaja,
         arqueo_apertura: arqueo,
         responsables,
+        recuperar_de_caja_id: recuperarDeCajaId,
       }),
     });
     const j = await r.json();
@@ -839,7 +841,7 @@ function ModalAbrir({
   esAdmin,
 }: {
   onClose: () => void;
-  onConfirm: (monto: number, obs: string | null, numeroCaja: number, arqueo: ArqueoItem[] | null, responsables: string[]) => Promise<void>;
+  onConfirm: (monto: number, obs: string | null, numeroCaja: number, arqueo: ArqueoItem[] | null, responsables: string[], recuperarDeCajaId: string | null) => Promise<void>;
   error: string | null;
   numeroSugerido: number;
   numerosOcupados: number[];
@@ -870,6 +872,34 @@ function ModalAbrir({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(error);
   const totalArq = totalArqueo(cant);
+  // Cierre anterior recuperado (una sola vez por apertura).
+  const [recuperado, setRecuperado] = useState<{ id: string; fecha: string | null } | null>(null);
+  const [recuperando, setRecuperando] = useState(false);
+  async function recuperarAnterior() {
+    setRecuperando(true);
+    setErr(null);
+    try {
+      const r = await fetch(`/api/caja/ultimo-cierre?numero_caja=${numero}`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      const j = await r.json();
+      if (!r.ok || !j?.success) throw new Error(j?.error ?? `Error ${r.status}`);
+      const cierre = j.data?.cierre as { id: string; fecha_cierre: string | null; arqueo: ArqueoItem[] } | null;
+      if (!cierre) {
+        setErr(`No hay un cierre anterior disponible para la Caja ${numero} (no existe o ya se recuperó).`);
+        return;
+      }
+      const m = arqueoVacio();
+      for (const it of cierre.arqueo) m[it.denominacion] = it.cantidad;
+      setCant(m);
+      setRecuperado({ id: cierre.id, fecha: cierre.fecha_cierre });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Error");
+    } finally {
+      setRecuperando(false);
+    }
+  }
   async function submit() {
     if (numerosOcupados.includes(numero)) {
       setErr(`La Caja ${numero} ya está activa. Elegí otro número.`);
@@ -880,7 +910,7 @@ function ModalAbrir({
     setBusy(true);
     setErr(null);
     try {
-      await onConfirm(montoFinal, obs.trim() || null, numero, arqueo, responsables);
+      await onConfirm(montoFinal, obs.trim() || null, numero, arqueo, responsables, recuperado?.id ?? null);
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Error");
       setBusy(false);
@@ -908,7 +938,7 @@ function ModalAbrir({
                 <button
                   key={n}
                   type="button"
-                  disabled={ocupada}
+                  disabled={ocupada || recuperado != null}
                   onClick={() => setNumero(n)}
                   className={`rounded-lg border-2 px-3 py-1.5 text-sm font-bold transition-colors ${
                     ocupada ? "border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed"
@@ -931,7 +961,22 @@ function ModalAbrir({
           <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">
             Conteo de efectivo inicial
           </label>
-          <ArqueoDenominaciones value={cant} onChange={setCant} disabled={busy} />
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={recuperarAnterior}
+              disabled={busy || recuperando || recuperado != null}
+              className="rounded-lg border-2 border-[#4FAEB2] px-3 py-1.5 text-sm font-bold text-[#3F8E91] hover:bg-[#4FAEB2]/10 disabled:opacity-50"
+            >
+              Recuperar caja anterior
+            </button>
+            {recuperado && (
+              <span className="text-[11px] text-slate-500">
+                Conteo recuperado del cierre del {recuperado.fecha ? fmtFechaHora(recuperado.fecha) : "turno anterior"}. Solo se puede usar una vez.
+              </span>
+            )}
+          </div>
+          <ArqueoDenominaciones value={cant} onChange={setCant} disabled={busy || recuperado != null} />
           <p className="mt-1.5 text-[11px] text-slate-400">
             El saldo inicial sale del conteo: {fmtGs(totalArq)}.
           </p>

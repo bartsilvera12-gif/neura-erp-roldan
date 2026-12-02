@@ -15,7 +15,7 @@ import type {
   MedioPagoCaja,
   TipoMovimientoCaja,
 } from "./types";
-import { calcularTotalArqueo, type ArqueoItem } from "./denominaciones";
+import { calcularTotalArqueo, normalizarArqueo, type ArqueoItem } from "./denominaciones";
 import { applyTokenSearch } from "@/lib/productos/token-search";
 
 function num(v: unknown): number {
@@ -834,6 +834,44 @@ export async function getResumenCaja(
 }
 
 /**
+ * Último cierre de ESA caja (mismo número y sucursal) cuyo efectivo final
+ * todavía no se recuperó en otra apertura. Devuelve null si no hay.
+ */
+export async function getCierreRecuperable(
+  sb: AppSupabaseClient,
+  empresaId: string,
+  sucursalId: string | null,
+  numeroCaja: number,
+  cierreId?: string
+): Promise<{ id: string; fecha_cierre: string | null; monto: number; arqueo: ArqueoItem[] } | null> {
+  let q = sb
+    .from("cajas")
+    .select("id, fecha_cierre, monto_cierre_contado, arqueo_cierre_json")
+    .eq("empresa_id", empresaId)
+    .eq("numero_caja", numeroCaja)
+    .eq("estado", "cerrada");
+  if (sucursalId) q = q.eq("sucursal_id", sucursalId);
+  if (cierreId) q = q.eq("id", cierreId);
+  const r = await q.order("fecha_cierre", { ascending: false }).limit(1);
+  if (r.error) throw new Error(r.error.message);
+  const c = (r.data ?? [])[0] as
+    | { id: string; fecha_cierre: string | null; monto_cierre_contado: number | null; arqueo_cierre_json: unknown }
+    | undefined;
+  if (!c) return null;
+  const arqueo = normalizarArqueo(c.arqueo_cierre_json);
+  if (!arqueo) return null;
+  const usada = await sb.from("cajas").select("id").eq("recuperada_de_caja_id", c.id).limit(1);
+  if (usada.error) throw new Error(usada.error.message);
+  if ((usada.data ?? []).length > 0) return null;
+  return {
+    id: c.id,
+    fecha_cierre: c.fecha_cierre,
+    monto: calcularTotalArqueo(arqueo),
+    arqueo,
+  };
+}
+
+/**
  * Abre una nueva caja (turno). Permite MULTIPLES cajas activas: cada una con su
  * `numero_caja`. El índice único parcial en DB garantiza que no haya dos turnos
  * activos (abierta/en_cierre) sobre el mismo número. Si no se pasa número, se
@@ -872,6 +910,8 @@ export async function abrirCaja(
      * haya cerrado.
      */
     unaPorDiaSucursal?: boolean;
+    /** Cierre anterior cuyo efectivo final se recupera como conteo inicial. */
+    recuperarDeCajaId?: string | null;
   }
 ): Promise<Caja> {
   const sucursalId = params.sucursalId ?? null;
@@ -923,8 +963,20 @@ export async function abrirCaja(
     while (activos.includes(numero)) numero++;
   }
 
-  const usaArqueo = params.arqueoApertura != null;
-  const montoFinal = usaArqueo ? calcularTotalArqueo(params.arqueoApertura!) : params.montoApertura;
+  // Recuperar el cierre anterior: el conteo sale del cierre guardado (no de lo
+  // que mande el cliente) y cada cierre se puede recuperar una sola vez.
+  let arqueoFinal = params.arqueoApertura ?? null;
+  if (params.recuperarDeCajaId) {
+    const rec = await getCierreRecuperable(sb, params.empresaId, sucursalId, numero, params.recuperarDeCajaId);
+    if (!rec) {
+      throw new Error(
+        "No se puede recuperar ese cierre: ya se usó en otra apertura o no corresponde a esta caja."
+      );
+    }
+    arqueoFinal = rec.arqueo;
+  }
+  const usaArqueo = arqueoFinal != null;
+  const montoFinal = usaArqueo ? calcularTotalArqueo(arqueoFinal!) : params.montoApertura;
 
   // ── Punto 5.5: heredar la diferencia que quedó sin explicar ─────────────
   // Un faltante que se olvida al cerrar el turno es un faltante que nadie
@@ -941,7 +993,8 @@ export async function abrirCaja(
       abierta_por: params.usuarioId,
       monto_apertura: Math.round(montoFinal),
       observacion_apertura: params.observacion,
-      arqueo_apertura_json: usaArqueo ? params.arqueoApertura : null,
+      arqueo_apertura_json: usaArqueo ? arqueoFinal : null,
+      ...(params.recuperarDeCajaId ? { recuperada_de_caja_id: params.recuperarDeCajaId } : {}),
       ...(arrastre
         ? { diferencia_arrastrada: arrastre.monto, arrastre_de_caja_id: arrastre.cajaId }
         : {}),
@@ -949,6 +1002,9 @@ export async function abrirCaja(
     .select(CAJA_COLS)
     .single();
   if (ins.error) {
+    if (/recuperada_de_caja/i.test(ins.error.message)) {
+      throw new Error("Ese cierre anterior ya fue recuperado en otra apertura.");
+    }
     if (/duplicate|23505/i.test(ins.error.message)) {
       throw new Error(`La Caja ${numero} ya está activa. Cerrala antes de reabrir ese número.`);
     }

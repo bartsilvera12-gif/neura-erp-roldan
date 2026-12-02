@@ -64,6 +64,10 @@ export async function POST(request: NextRequest) {
       // Una caja por día en la sucursal, salvo el administrador (pedido del cliente).
       unaPorDiaSucursal: !esAdmin,
       responsables: responsables.length > 0 ? responsables : null,
+      recuperarDeCajaId:
+        typeof o.recuperar_de_caja_id === "string" && /^[0-9a-f-]{36}$/i.test(o.recuperar_de_caja_id)
+          ? o.recuperar_de_caja_id
+          : null,
     });
     return NextResponse.json(successResponse({ caja }));
   } catch (err) {
