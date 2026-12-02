@@ -9,6 +9,7 @@ import { motion } from "framer-motion";
 import MobileDashboard from "@/app/_components/MobileDashboard";
 import CobranzasResumenCards from "@/components/cobros/CobranzasResumenCards";
 import TipoCambioCard from "@/components/dashboard/TipoCambioCard";
+import { useFacultades } from "@/lib/perfiles/use-facultades";
 import { getConfig } from "@/lib/config/storage";
 import { getUsuarios } from "@/lib/usuarios/storage";
 import type { ConfigGlobal } from "@/lib/config/types";
@@ -1882,6 +1883,8 @@ const DashVentas = memo(function DashVentas({
     .reduce((s, l) => s + (l ? l.precio_venta * l.cantidad : 0), 0);
 
   const margenProm = brutoPeriodo > 0 ? (ganancia / brutoPeriodo) * 100 : 0;
+  const { tiene: tieneFacultad } = useFacultades();
+  const verCostos = tieneFacultad("ver_costos");
 
   const topProductos = useMemo(() => {
     const map: Record<string, number> = {};
@@ -1945,8 +1948,8 @@ const DashVentas = memo(function DashVentas({
           sub={etiquetaPeriodo} />
       </div>
 
-      {/* KPIs rentabilidad */}
-      <div className="grid grid-cols-2 gap-4">
+      {/* KPIs rentabilidad: ganancia y margen solo con la facultad «ver_costos» */}
+      {verCostos && <div className="grid grid-cols-2 gap-4">
         <div className="bg-white rounded-xl border border-gray-100 p-5 flex items-start gap-3">
           <Wallet className="h-6 w-6" aria-hidden />
           <div>
@@ -1967,7 +1970,7 @@ const DashVentas = memo(function DashVentas({
             <p className="text-xs text-gray-400">ganancia / precio venta</p>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* Productos más vendidos + Ventas por hora */}
       <div className="grid grid-cols-2 gap-4">

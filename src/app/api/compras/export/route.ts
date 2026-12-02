@@ -3,6 +3,7 @@ import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
 import { listCompras } from "@/lib/compras/server/compras-pg";
 import { buildXlsxBuffer, xlsxResponseHeaders, nowStamp } from "@/lib/excel/export";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
 
 export async function GET(request: NextRequest) {
@@ -12,6 +13,7 @@ export async function GET(request: NextRequest) {
   const schema = await fetchDataSchemaForEmpresaId(empresaId);
 
   try {
+    const verCostos = await tieneFacultad(ctx.supabase, ctx.auth, "ver_costos");
     const rows = await listCompras(schema, empresaId, exigirSucursal(ctx.auth.sucursal_id));
     const buf = buildXlsxBuffer(rows, [
       { header: "NUMERO_CONTROL", value: (r) => r.numero_control, width: 16 },
@@ -28,7 +30,9 @@ export async function GET(request: NextRequest) {
       { header: "MONTO_IVA", value: (r) => Number(r.monto_iva), width: 14 },
       { header: "TOTAL", value: (r) => Number(r.total), width: 14 },
       { header: "PRECIO_VENTA", value: (r) => Number(r.precio_venta), width: 14 },
-      { header: "MARGEN_VENTA", value: (r) => r.margen_venta != null ? Number(r.margen_venta) : "", width: 10 },
+      ...(verCostos
+        ? [{ header: "MARGEN_VENTA", value: (r: (typeof rows)[number]) => r.margen_venta != null ? Number(r.margen_venta) : "", width: 10 }]
+        : []),
       { header: "TIPO_PAGO", value: (r) => r.tipo_pago, width: 10 },
       { header: "METODO_PAGO", value: (r) => r.metodo_pago ?? "", width: 12 },
       { header: "PLAZO_DIAS", value: (r) => r.plazo_dias ?? "", width: 8 },

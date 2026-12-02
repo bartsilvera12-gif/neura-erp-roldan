@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
+import { useFacultades } from "@/lib/perfiles/use-facultades";
 
 
 /**
@@ -37,6 +38,9 @@ export function MargenPorCanal({
   costo: string | number;
   canales: CanalInput[];
 }) {
+  // Costo, markup y margen: solo con la facultad «ver_costos».
+  const { tiene } = useFacultades();
+  if (!tiene("ver_costos")) return null;
   const costo = aNumero(costoRaw);
   if (isNaN(costo) || costo <= 0) return null;
 

@@ -12,6 +12,7 @@ import {
   comprasConAprobacion,
   type CompraItemInput,
 } from "@/lib/compras/server/compras-pg";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
 import { MAX_ITEMS_COMPRA, mensajeTopeCompra } from "@/lib/compras/tope";
 
@@ -36,6 +37,7 @@ export async function GET(request: NextRequest) {
       const rows = (data ?? []) as Record<string, unknown>[];
       if (rows.length === 0) return NextResponse.json(errorResponse("Compra no encontrada."), { status: 404 });
       const h = rows[0];
+      const verCostos = await tieneFacultad(ctx.supabase, ctx.auth, "ver_costos");
       return NextResponse.json(successResponse({
         compra: {
           numero_control: numeroControl,
@@ -62,7 +64,8 @@ export async function GET(request: NextRequest) {
           monto_iva: r.monto_iva ?? 0,
           total: r.total ?? 0,
           precio_venta: r.precio_venta ?? 0,
-          margen_venta: r.margen_venta ?? null,
+          // Sin la facultad «ver_costos» el margen no sale del servidor.
+          margen_venta: verCostos ? (r.margen_venta ?? null) : null,
         })),
       }));
     }

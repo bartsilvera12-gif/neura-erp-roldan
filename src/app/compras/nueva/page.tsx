@@ -17,6 +17,7 @@ import type { Producto } from "@/lib/inventario/types";
 import { Check } from "lucide-react";
 import Selector from "@/components/ui/Selector";
 import { aGuaranies } from "@/lib/moneda";
+import { useFacultades } from "@/lib/perfiles/use-facultades";
 import HistorialPreciosModal from "@/components/compras/HistorialPreciosModal";
 import { precioEnDolares, type FilaHistorial } from "@/lib/compras/historial-precios";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
@@ -149,6 +150,9 @@ function productoEnDolares(p: { costo_usd?: number | null; precio_usd?: number |
 
 export default function NuevaCompraPage() {
   const router = useRouter();
+  // El margen de ganancia solo lo ve quien tiene la facultad «ver_costos».
+  const { tiene: tieneFacultad } = useFacultades();
+  const verCostos = tieneFacultad("ver_costos");
 
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -476,7 +480,13 @@ export default function NuevaCompraPage() {
             subtotal: Number(it.subtotal) || 0,
             monto_iva: Number(it.monto_iva) || 0,
             total: Number(it.total) || 0,
-            margen_venta: it.margen_venta != null ? Number(it.margen_venta) : null,
+            // Sin «ver_costos» el servidor no manda el margen: se recalcula acá
+            // (solo para guardarlo; la pantalla no lo muestra).
+            margen_venta: it.margen_venta != null
+              ? Number(it.margen_venta)
+              : (Number(it.precio_venta) > 0 && Number(it.costo_unitario) > 0
+                  ? ((Number(it.precio_venta) - Number(it.costo_unitario)) / Number(it.precio_venta)) * 100
+                  : null),
             controla_lote: false,
             lote_numero: "",
             lote_fecha_vencimiento: "",
@@ -1364,13 +1374,13 @@ export default function NuevaCompraPage() {
                 </p>
               )}
 
-              {(nlSubtotal > 0 || nlMargen !== null) && (
+              {(nlSubtotal > 0 || (verCostos && nlMargen !== null)) && (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-gray-500">
                   {cab.moneda === "USD" && nlCostoPYG > 0 && <span>≈ {formatGs(nlCostoPYG)}/u</span>}
                   {nlCostoPYG > 0 && <span>Costo unit.: <strong className="text-gray-700">{formatGs(nlCostoPYG)} · {cab.moneda === "USD" ? `USD ${nlCostoInput.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : usdDe(nlCostoPYG)}</strong></span>}
                   {nlSubtotal > 0 && <span>Subtotal: <strong className="text-gray-700">{formatGs(nlSubtotal)} · {usdDe(nlSubtotal)}</strong></span>}
                   {nlSubtotal > 0 && <span>Total línea: <strong className="text-gray-700">{formatGs(nlTotal)} · {usdDe(nlTotal)}</strong></span>}
-                  {nlMargen !== null && <span className={margenColor(nlMargen)}>Margen: {nlMargen.toFixed(1)}%</span>}
+                  {verCostos && nlMargen !== null && <span className={margenColor(nlMargen)}>Margen: {nlMargen.toFixed(1)}%</span>}
                 </div>
               )}
 
