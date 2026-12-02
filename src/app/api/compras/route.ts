@@ -561,7 +561,12 @@ export async function POST(request: NextRequest) {
       let detalle: string;
       if (code === "23502") detalle = `Falta ${campo ?? "un dato obligatorio"}.`;
       else if (code === "22P02" || code === "22007" || code === "22008") detalle = `Hay un dato con formato inválido${campo ? ` (${campo})` : ""}. Revisá fechas y números.`;
-      else if (code === "23514") detalle = "Algún valor no está permitido (por ejemplo, un importe negativo).";
+      else if (code === "23514") {
+        const restr = (e as { constraint?: string })?.constraint;
+        detalle = restr?.includes("metodo_pago")
+          ? "El método de pago elegido no está permitido por la base."
+          : `Algún valor no está permitido${restr ? ` (restricción «${restr}»)` : ""}. Revisá costos, cantidades e importes.`;
+      }
       else if (code === "42703") detalle = "A la base le falta un script por correr. Avisale al soporte.";
       else detalle = `Error de la base: ${msg || "desconocido"}.`;
       return NextResponse.json(
