@@ -2115,8 +2115,8 @@ export default function NuevaVentaPage() {
           {verMargenes && hayLineaEnDolares && (
             <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
               Hay productos con precio en <strong>dólares</strong>. Se cobran en
-              guaraníes al cambio con que se cargó cada precio, no al de hoy
-              {tcVenta ? <> ({formatGs(tcVenta)}{tcDesde ? <>, cargado el {formatFecha(tcDesde)}</> : null})</> : null}.
+              guaraníes a la última cotización de venta
+              {tcVenta ? <> ({formatGs(tcVenta)}{tcDesde ? <>, vigente desde el {formatFecha(tcDesde)}</> : null})</> : null}.
             </div>
           )}
 
