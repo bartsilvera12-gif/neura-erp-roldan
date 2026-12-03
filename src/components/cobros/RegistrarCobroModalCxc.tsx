@@ -83,8 +83,8 @@ export function RegistrarCobroModalCxc({
   const pideBanco = metodo === "transferencia" || metodo === "tarjeta" || esCheque;
   // Para transferencia: banco/billetera. Para tarjeta: procesadora/tarjeta/banco.
   const entidadesFiltradas = entidades.filter((e) => {
-    // Cheque: todos los bancos registrados (activos o no). El resto, solo activas.
-    if (esCheque) return e.tipo === "banco";
+    // Cheque: todos los bancos/entidades registrados (activos o no). El resto, solo activas.
+    if (esCheque) return true;
     if (e.activo === false) return false;
     if (metodo === "transferencia") return e.tipo === "banco" || e.tipo === "billetera" || e.tipo == null;
     if (metodo === "tarjeta") return e.tipo === "tarjeta" || e.tipo === "banco" || e.tipo == null;
@@ -96,8 +96,13 @@ export function RegistrarCobroModalCxc({
     const m = Number(monto);
     if (!(m > 0)) { setError("El monto debe ser mayor a cero."); return; }
     if (m > cuenta.saldo + 0.001) { setError("El monto supera el saldo pendiente."); return; }
-    if (esCheque && !referencia.trim()) { setError("Ingresá el número del cheque."); return; }
-    // Entidad bancaria y referencia son OPCIONALES (salvo el N° de cheque).
+    if (esCheque) {
+      if (!entidadId) { setError("Elegí el banco del cheque."); return; }
+      if (!referencia.trim()) { setError("Ingresá el número del cheque."); return; }
+      if (!titular.trim()) { setError("Ingresá el titular del cheque."); return; }
+      if (!fechaEmision) { setError("Ingresá la fecha de emisión del cheque."); return; }
+    }
+    // Para otros métodos, entidad bancaria y referencia son opcionales.
     setGuardando(true);
     setError(null);
     try {
@@ -190,7 +195,7 @@ export function RegistrarCobroModalCxc({
               {pideBanco && (
                 <div>
                   <label className="block text-xs font-medium text-gray-600 mb-1">
-                    {metodo === "tarjeta" ? "Procesadora / Banco" : "Entidad bancaria"} <span className="text-gray-400 font-normal">(opcional)</span>
+                    {metodo === "tarjeta" ? "Procesadora / Banco" : "Entidad bancaria"}{!esCheque && <span className="text-gray-400 font-normal"> (opcional)</span>}
                   </label>
                   <Selector value={entidadId} onChange={(e) => setEntidadId(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm bg-white">
                     <option value="">— Elegí —</option>
@@ -207,14 +212,14 @@ export function RegistrarCobroModalCxc({
               </div>
               {pideBanco && (
                 <div>
-                  <label className="block text-xs font-medium text-gray-600 mb-1">Titular (opcional)</label>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Titular{!esCheque && <span className="text-gray-400 font-normal"> (opcional)</span>}</label>
                   <input value={titular} onChange={(e) => setTitular(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" placeholder={esCheque ? "Titular del cheque" : "Titular de la cuenta/tarjeta"} />
                 </div>
               )}
               {esCheque && (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Fecha de emisión <span className="text-gray-400 font-normal">(opcional)</span></label>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Fecha de emisión</label>
                     <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm" />
                   </div>
                   <div>

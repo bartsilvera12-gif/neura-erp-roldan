@@ -21,6 +21,22 @@ export interface RegistrarCobroInput {
   usuario_email?: string | null;
 }
 
+/** Cheque: banco, número, titular y fecha de emisión son obligatorios (cobro individual y agrupado). */
+function validarCheque(input: {
+  referencia?: string | null;
+  entidad_bancaria_id?: string | null;
+  entidad_nombre_snapshot?: string | null;
+  titular?: string | null;
+  observaciones?: string | null;
+}): void {
+  if (!input.entidad_bancaria_id && !input.entidad_nombre_snapshot?.trim()) throw new CobroError("Elegí el banco del cheque.");
+  if (!input.referencia?.trim()) throw new CobroError("Ingresá el número del cheque.");
+  if (!input.titular?.trim()) throw new CobroError("Ingresá el titular del cheque.");
+  if (!/Fecha de emisi[oó]n del cheque:\s*\d{4}-\d{2}-\d{2}/.test(input.observaciones ?? "")) {
+    throw new CobroError("Ingresá la fecha de emisión del cheque.");
+  }
+}
+
 export class CobroError extends Error {
   status: number;
   constructor(message: string, status = 400) {
@@ -79,7 +95,7 @@ export async function registrarCobroAgrupado(
   }
   const metodo = metodoValido(input.metodo_pago);
   const referencia = input.referencia?.trim() || null;
-  if (metodo === "cheque" && !referencia) throw new CobroError("Ingresá el número del cheque.");
+  if (metodo === "cheque") validarCheque({ ...input, referencia });
 
   const q = await sb
     .from("cuentas_por_cobrar")
@@ -173,6 +189,7 @@ export async function registrarCobro(
   const monto = round2(Number(input.monto) || 0);
   if (!(monto > 0)) throw new CobroError("El monto del cobro debe ser mayor a cero.");
   if (!input.cuenta_por_cobrar_id) throw new CobroError("Falta la cuenta por cobrar.");
+  if (metodoValido(input.metodo_pago) === "cheque") validarCheque(input);
 
   const cq = await sb
     .from("cuentas_por_cobrar")

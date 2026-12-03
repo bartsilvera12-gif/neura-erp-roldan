@@ -45,6 +45,7 @@ export function CobroAgrupadoModal({
   const [entidadId, setEntidadId] = useState("");
   const [entidades, setEntidades] = useState<Entidad[]>([]);
   const [titular, setTitular] = useState("");
+  const [fechaEmision, setFechaEmision] = useState("");
   const [vencCheque, setVencCheque] = useState("");
   const [vista, setVista] = useState(false);
   const [guardando, setGuardando] = useState(false);
@@ -57,14 +58,14 @@ export function CobroAgrupadoModal({
     const ini: Record<string, string> = {};
     for (const c of cuentas) ini[c.id] = String(c.saldo);
     setImportes(ini);
-    setMetodo("cheque"); setNumero(""); setEntidadId(""); setTitular(""); setVencCheque("");
+    setMetodo("cheque"); setNumero(""); setEntidadId(""); setTitular(""); setFechaEmision(""); setVencCheque("");
     setVista(false); setError(null); setOk(null); setCopiado(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
-    fetchWithSupabaseSession("/api/entidades-bancarias", { cache: "no-store" })
+    fetchWithSupabaseSession("/api/entidades-bancarias?todas=1", { cache: "no-store" })
       .then((r) => r.json())
       .then((j) => { if (j?.success && Array.isArray(j.data?.entidades)) setEntidades(j.data.entidades as Entidad[]); })
       .catch(() => {});
@@ -88,7 +89,12 @@ export function CobroAgrupadoModal({
       if (!(l.importe > 0)) return `Ingresá el importe de la factura ${l.c.numero_venta ?? ""}.`;
       if (l.importe > l.c.saldo + 0.001) return `El importe de ${l.c.numero_venta ?? "la factura"} supera su saldo.`;
     }
-    if (metodo === "cheque" && !numero.trim()) return "Ingresá el número del cheque.";
+    if (metodo === "cheque") {
+      if (!entidadId) return "Elegí el banco del cheque.";
+      if (!numero.trim()) return "Ingresá el número del cheque.";
+      if (!titular.trim()) return "Ingresá el titular del cheque.";
+      if (!fechaEmision) return "Ingresá la fecha de emisión del cheque.";
+    }
     return null;
   }
 
@@ -118,7 +124,12 @@ export function CobroAgrupadoModal({
           entidad_bancaria_id: pideBanco ? (entidadId || null) : null,
           entidad_nombre_snapshot: pideBanco ? (entidadNombre || null) : null,
           titular: pideBanco ? (titular.trim() || null) : null,
-          observaciones: metodo === "cheque" && vencCheque ? `Vencimiento del cheque: ${vencCheque}` : null,
+          observaciones: metodo === "cheque"
+            ? ([
+                fechaEmision ? `Fecha de emisión del cheque: ${fechaEmision}` : "",
+                vencCheque ? `Fecha de cobro del cheque: ${vencCheque}` : "",
+              ].filter(Boolean).join(" · ") || null)
+            : null,
         }),
       });
       const body = await res.json();
@@ -207,7 +218,7 @@ export function CobroAgrupadoModal({
                 </div>
                 {pideBanco && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Banco (opcional)</label>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Banco{metodo !== "cheque" && " (opcional)"}</label>
                     <Selector value={entidadId} onChange={(e) => setEntidadId(e.target.value)} className={`${inp} bg-white`}>
                       <option value="">— Elegí —</option>
                       {entidades.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
@@ -216,15 +227,21 @@ export function CobroAgrupadoModal({
                 )}
                 {pideBanco && (
                   <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Titular (opcional)</label>
+                    <label className="block text-xs font-medium text-gray-600 mb-1">Titular{metodo !== "cheque" && " (opcional)"}</label>
                     <input value={titular} onChange={(e) => setTitular(e.target.value)} className={inp} placeholder="Titular del cheque" />
                   </div>
                 )}
                 {metodo === "cheque" && (
-                  <div>
-                    <label className="block text-xs font-medium text-gray-600 mb-1">Vencimiento del cheque (opcional)</label>
-                    <input type="date" value={vencCheque} onChange={(e) => setVencCheque(e.target.value)} className={inp} />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Fecha de emisión</label>
+                      <input type="date" value={fechaEmision} onChange={(e) => setFechaEmision(e.target.value)} className={inp} />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 mb-1">Fecha de cobro <span className="text-gray-400 font-normal">(opcional)</span></label>
+                      <input type="date" value={vencCheque} onChange={(e) => setVencCheque(e.target.value)} className={inp} />
+                    </div>
+                  </>
                 )}
               </div>
 
