@@ -53,6 +53,9 @@ export default function FinalizarVentaModal(props: {
   /** Efectivo */
   montoRecibido: string;
   onMontoRecibido: (v: string) => void;
+  /** Transferencia menor al total: efectivo que completa la diferencia. */
+  montoEfectivo: string;
+  onMontoEfectivo: (v: string) => void;
   registrarDiferencia: boolean;
   onRegistrarDiferencia: (v: boolean) => void;
   /** Transferencia / tarjeta: abre el detalle (entidad, comprobante). */
@@ -213,7 +216,49 @@ export default function FinalizarVentaModal(props: {
               </div>
             )}
 
-            {(p.forma === "transferencia" || p.forma === "tarjeta") && (
+            {p.forma === "transferencia" && (
+              <div className="mt-4 space-y-2">
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Monto recibido</label>
+                <MontoInput
+                  value={p.montoRecibido}
+                  onChange={(n) => p.onMontoRecibido(String(n))}
+                  placeholder={fmt(p.total)}
+                  decimals={false}
+                  className="w-full rounded-xl border-2 border-[#4FAEB2] px-4 py-3 text-2xl font-semibold tabular-nums outline-none"
+                />
+                {recibido <= 0 && <p className="text-xs text-slate-500">Ingresá el monto recibido por transferencia para poder cobrar.</p>}
+                {recibido > 0 && Math.round(vuelto) > 0 && (
+                  <div className="rounded-xl bg-sky-50 px-4 py-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-sky-800">Saldo en banco</span>
+                      <span className="text-2xl font-bold tabular-nums text-sky-700">{fmt(vuelto)}</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-500">El excedente queda como saldo en banco. No se entrega vuelto.</p>
+                  </div>
+                )}
+                {recibido > 0 && Math.round(vuelto) < 0 && (
+                  <div className="space-y-2 rounded-xl bg-red-50 px-4 py-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-red-700">Falta completar en efectivo</span>
+                      <span className="text-2xl font-bold tabular-nums text-red-600">{fmt(Math.abs(vuelto))}</span>
+                    </div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Efectivo recibido</label>
+                    <MontoInput
+                      value={p.montoEfectivo}
+                      onChange={(n) => p.onMontoEfectivo(String(n))}
+                      placeholder={fmt(Math.abs(vuelto))}
+                      decimals={false}
+                      className="w-full rounded-xl border-2 border-red-300 bg-white px-4 py-2 text-xl font-semibold tabular-nums outline-none"
+                    />
+                    {(parseFloat(p.montoEfectivo) || 0) < Math.round(Math.abs(vuelto)) && (
+                      <p className="text-xs font-medium text-red-600">Completá la diferencia en efectivo para poder facturar.</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {p.forma === "tarjeta" && (
               <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3 text-sm">
                 <span className="min-w-0 truncate text-slate-600">{p.resumenPago ?? "Sin datos del pago todavía"}</span>
                 <button type="button" onClick={p.onEditarPago} className="shrink-0 font-medium text-sky-700 hover:underline">Datos del pago</button>

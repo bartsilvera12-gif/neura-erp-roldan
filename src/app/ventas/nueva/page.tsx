@@ -324,6 +324,8 @@ export default function NuevaVentaPage() {
 
   // ── Cobro (solo CONTADO, no se persiste — solo ayuda al cajero) ───────────
   const [montoRecibido, setMontoRecibido] = useState("");
+  /** Transferencia menor al total: lo que se completa en efectivo. */
+  const [efectivoComplemento, setEfectivoComplemento] = useState("");
   /**
    * SOBRANTE / FALTANTE DE LA VENTA. Si el cliente paga en efectivo de más y no
    * se le da el vuelto (o paga de menos y se acepta), esa diferencia queda
@@ -1511,6 +1513,15 @@ export default function NuevaVentaPage() {
   // Vuelto (solo informativo, no se persiste)
   const montoRecibidoNum = parseFloat(montoRecibido) || 0;
   const vuelto           = montoRecibidoNum - aPagar;
+  // Transferencia: igual/mayor → factura (el excedente queda como saldo en banco, sin vuelto);
+  // menor → el faltante se completa en efectivo.
+  const esTransferenciaSimple = !pagoMixto && tipoVenta !== "CREDITO" && metodoPago === "transferencia";
+  const faltaTransfer = esTransferenciaSimple ? Math.max(0, Math.round(aPagar) - Math.round(montoRecibidoNum)) : 0;
+  const efectivoComplementoNum = parseFloat(efectivoComplemento) || 0;
+  const transferenciaOk = !esTransferenciaSimple || (
+    Math.round(montoRecibidoNum) > 0 &&
+    (faltaTransfer === 0 || Math.round(efectivoComplementoNum) >= faltaTransfer)
+  );
 
   // ── Productos filtrados para el combobox ──────────────────────────────────
   // Solo vendibles (Reventa + Menú). Excluye materia prima / insumos.
@@ -1521,7 +1532,15 @@ export default function NuevaVentaPage() {
   /** Selecciona método de cobro. Efectivo no pide datos; transferencia/tarjeta abren modal. */
   function handleSelectMetodo(m: MetodoPago) {
     setMetodoPago(m);
-    if (m === "efectivo") {
+    setMontoRecibido("");
+    setEfectivoComplemento("");
+    if (m === "transferencia") {
+      // Transferencia: solo se pide «Monto recibido»; sin entidad, titular ni comprobante.
+      setCobroModalOpen(false);
+      setPagoEntidadId("");
+      setPagoTitular("");
+      setPagoReferencia("");
+    } else if (m === "efectivo") {
       setCobroModalOpen(false);
       // "Caja efectivo" por defecto si existe una entidad tipo caja.
       const caja = entidades.find((e) => e.tipo === "caja");
@@ -1772,7 +1791,34 @@ export default function NuevaVentaPage() {
 
       // Pago mixto: si esta activo y hay >= 2 lineas con monto, mandamos
       // el array `pagos` al backend (que ademas marca la venta como 'mixto').
-      const pagosArrayFinal = pagoMixto
+      const excedenteBanco = esTransferenciaSimple ? Math.max(0, Math.round(montoRecibidoNum) - Math.round(aPagar)) : 0;
+      const pagosTransferencia = esTransferenciaSimple
+        ? [
+            {
+              metodo_pago: "transferencia" as const,
+              monto: Math.round(montoRecibidoNum),
+              entidad_bancaria_id: null,
+              entidad_nombre_snapshot: null,
+              referencia: null,
+              titular: null,
+              observacion: excedenteBanco > 0
+                ? `Excedente de ${excedenteBanco} como saldo en banco (sin vuelto)`
+                : null,
+            },
+            ...(faltaTransfer > 0
+              ? [{
+                  metodo_pago: "efectivo" as const,
+                  monto: faltaTransfer,
+                  entidad_bancaria_id: null,
+                  entidad_nombre_snapshot: null,
+                  referencia: null,
+                  titular: null,
+                  observacion: "Complemento en efectivo de transferencia menor al total",
+                }]
+              : []),
+          ]
+        : null;
+      const pagosArrayFinal = pagosTransferencia ?? (pagoMixto
         ? pagosMixto
             .filter((p) => Number(p.monto) > 0)
             .map((p) => ({
@@ -1786,7 +1832,7 @@ export default function NuevaVentaPage() {
               // es quien lo firma, que es a quien se le reclama si rebota.
               titular: p.metodo === "transferencia" || p.metodo === "cheque" ? p.titular.trim() || null : null,
             }))
-        : null;
+        : null);
 
       const resultado = await saveVenta(
         {
@@ -3260,7 +3306,9 @@ export default function NuevaVentaPage() {
               formatGs={formatGs}
             />
           }
-          puedeConfirmar={ventaValida && (pagoMixto || metodoPago !== "efectivo" || Math.round(montoRecibidoNum) >= Math.round(aPagar))}
+          montoEfectivo={efectivoComplemento}
+          onMontoEfectivo={setEfectivoComplemento}
+          puedeConfirmar={ventaValida && transferenciaOk && (pagoMixto || metodoPago !== "efectivo" || Math.round(montoRecibidoNum) >= Math.round(aPagar))}
           guardando={guardando}
           error={errorVenta}
           onConfirmar={() => { setErrorVenta(null); void enviarVenta(); }}
