@@ -3024,7 +3024,7 @@ export default function NuevaVentaPage() {
                           <MontoInput
                             value={montoRecibido}
                             onChange={(n) => setMontoRecibido(String(n))}
-                            placeholder="Monto recibido (Gs.) — opcional"
+                            placeholder="Monto recibido (Gs.)"
                             className={inputClass}
                             decimals={false}
                           />
@@ -3035,21 +3035,6 @@ export default function NuevaVentaPage() {
                                 {formatGs(Math.abs(vuelto))}
                               </span>
                             </div>
-                          )}
-                          {montoRecibidoNum > 0 && Math.round(vuelto) !== 0 && (
-                            <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
-                              <input
-                                type="checkbox"
-                                checked={registrarDiferencia}
-                                onChange={(e) => setRegistrarDiferencia(e.target.checked)}
-                                className="mt-0.5 h-4 w-4 accent-[#4FAEB2]"
-                              />
-                              <span>
-                                {vuelto > 0
-                                  ? <>No se da el vuelto: registrar <strong>{formatGs(vuelto)}</strong> como <strong>sobrante</strong> de caja.</>
-                                  : <>Se acepta lo recibido: registrar <strong>{formatGs(-vuelto)}</strong> como <strong>faltante</strong> de caja.</>}
-                              </span>
-                            </label>
                           )}
                         </div>
                       )}
@@ -3275,7 +3260,7 @@ export default function NuevaVentaPage() {
               formatGs={formatGs}
             />
           }
-          puedeConfirmar={ventaValida}
+          puedeConfirmar={ventaValida && (pagoMixto || metodoPago !== "efectivo" || Math.round(montoRecibidoNum) >= Math.round(aPagar))}
           guardando={guardando}
           error={errorVenta}
           onConfirmar={() => { setErrorVenta(null); void enviarVenta(); }}

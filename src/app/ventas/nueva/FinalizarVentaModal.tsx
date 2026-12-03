@@ -177,7 +177,7 @@ export default function FinalizarVentaModal(props: {
 
             {p.forma === "efectivo" && (
               <div className="mt-4 space-y-2">
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Paga con</label>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">Monto recibido</label>
                 <div ref={(el) => { pagaConRef.current = el?.querySelector("input") ?? null; }}>
                   <MontoInput
                     value={p.montoRecibido}
@@ -201,15 +201,14 @@ export default function FinalizarVentaModal(props: {
                     <span className={`text-3xl font-bold tabular-nums ${vuelto >= 0 ? "text-emerald-700" : "text-red-600"}`}>{fmt(Math.abs(vuelto))}</span>
                   </div>
                 )}
-                {recibido > 0 && Math.round(vuelto) !== 0 && (
-                  <label className="flex cursor-pointer items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
-                    <input type="checkbox" checked={p.registrarDiferencia} onChange={(e) => p.onRegistrarDiferencia(e.target.checked)} className="mt-0.5 h-4 w-4 accent-[#4FAEB2]" />
-                    <span>
-                      {vuelto > 0
-                        ? <>No se da el vuelto: registrar <strong>{fmt(vuelto)}</strong> como sobrante de caja.</>
-                        : <>Se acepta lo recibido: registrar <strong>{fmt(-vuelto)}</strong> como faltante de caja.</>}
-                    </span>
-                  </label>
+                {recibido <= 0 && (
+                  <p className="text-xs text-slate-500">Ingresá el monto recibido para poder cobrar.</p>
+                )}
+                {recibido > 0 && Math.round(vuelto) < 0 && (
+                  <p className="text-xs font-medium text-red-600">El monto recibido es menor al total: completá el importe para cobrar.</p>
+                )}
+                {Math.round(vuelto) > 0 && (
+                  <p className="text-xs text-slate-500">El vuelto se entrega en efectivo.</p>
                 )}
               </div>
             )}
