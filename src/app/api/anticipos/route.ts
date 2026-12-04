@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuth, getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { isAdmin } from "@/lib/middleware/auth";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { aplicarFiltroSucursal, exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
@@ -32,11 +34,18 @@ const RE_FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function GET(request: NextRequest) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    // Solo lectura: administrador o perfil con «Ver anticipos de facturación».
+    if (!isAdmin(ctx.auth) && !(await tieneFacultad(ctx.supabase, ctx.auth, "ver_anticipos"))) {
+      return NextResponse.json(
+        errorResponse("Tu perfil no tiene la casilla «Ver anticipos de facturación»."),
+        { status: 403 }
+      );
+    }
     const empresaId = ctx.auth.empresa_id;
     const sucursalId = exigirSucursal(ctx.auth.sucursal_id);
-    const sp = new URL(request.url).searchParams;
+    const sp =new URL(request.url).searchParams;
 
     const estado = (sp.get("estado") ?? "").trim();
     const clienteId = (sp.get("cliente") ?? "").trim();

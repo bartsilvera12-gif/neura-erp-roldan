@@ -34,7 +34,8 @@ export type Facultad =
   | "crear_transferencias"
   | "solo_imprimir_inventario"
   | "ver_historial_productos"
-  | "ver_cajas_cerradas";
+  | "ver_cajas_cerradas"
+  | "ver_anticipos";
 
 export interface FacultadInfo {
   clave: Facultad;
@@ -195,6 +196,15 @@ export const FACULTADES: readonly FacultadInfo[] = [
       "ya cerrados (fecha, responsable, sucursal, totales y arqueo) de los " +
       "últimos días. Solo lectura: no permite reabrir ni modificar cierres. " +
       "El administrador siempre lo ve.",
+    grupo: "Caja y ventas",
+  },
+  {
+    clave: "ver_anticipos",
+    label: "Ver anticipos de facturación",
+    descripcion:
+      "Caja → Anticipos: consultar el listado y el detalle de los anticipos " +
+      "recibidos. Solo lectura: no permite crear, modificar ni anular " +
+      "anticipos. El administrador siempre lo ve.",
     grupo: "Caja y ventas",
   },
 ] as const;

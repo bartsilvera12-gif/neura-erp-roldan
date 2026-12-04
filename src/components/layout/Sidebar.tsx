@@ -177,7 +177,7 @@ const MENU_STRUCTURE: MenuItem[] = [
       { label: "Arqueo mensual", href: "/ventas/arqueo-mensual" },
       // Solo consulta e impresión de cierres anteriores.
       { label: "Historial de cajas", href: "/ventas/cajas-cerradas", facultad: "ver_cajas_cerradas" },
-      { label: "Anticipos", href: "/anticipos" },
+      { label: "Anticipos", href: "/anticipos", facultad: "ver_anticipos" },
     ],
   },
   { key: "presupuestos", slug: "presupuestos", label: "Presupuestos", href: "/presupuestos", icon: FileSignature },
