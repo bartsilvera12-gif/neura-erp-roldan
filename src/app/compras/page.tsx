@@ -543,8 +543,8 @@ function VistaNutricion() {
                         <td className="hidden whitespace-nowrap px-3 py-3.5 xl:table-cell">
                           <EstadoCompra g={g} />
                         </td>
-                        <td className="hidden whitespace-nowrap px-3 py-3.5 text-right tabular-nums text-slate-700 xl:table-cell">
-                          {usd == null ? <span className="text-slate-300">—</span> : formatUsd(usd)}
+                        <td className="hidden whitespace-nowrap px-3 py-3.5 text-right tabular-nums font-semibold text-slate-900 xl:table-cell">
+                          {usd == null ? <span className="text-slate-300 font-normal">—</span> : formatUsd(usd)}
                         </td>
                         <td className="whitespace-nowrap px-3 py-3.5 text-right tabular-nums">
                           {nc > 0 ? (
@@ -946,8 +946,14 @@ function DetalleCompraModal({
           </div>
 
           <div className="flex flex-col items-end gap-0.5 text-sm">
-            {usd != null && <span className="text-slate-500">Total en dólares: <strong className="text-slate-800">{formatUsd(usd)}</strong></span>}
-            <span className="text-slate-500">Total: <strong className="text-base text-slate-900">{formatGs(g.total)}</strong></span>
+            {usd != null ? (
+              <>
+                <span className="text-slate-500">Total en dólares: <strong className="text-base text-slate-900">{formatUsd(usd)}</strong></span>
+                <span className="text-xs text-slate-500">Equivalente en guaraníes: <strong className="text-slate-700">{formatGs(g.total)}</strong></span>
+              </>
+            ) : (
+              <span className="text-slate-500">Total: <strong className="text-base text-slate-900">{formatGs(g.total)}</strong></span>
+            )}
             {nc > 0 && (
               <>
                 <span className="text-violet-600">Nota de crédito −{formatGs(nc)}</span>

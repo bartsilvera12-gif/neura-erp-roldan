@@ -1181,8 +1181,8 @@ export default function NuevaCompraPage() {
                         <td className="py-2 px-3 text-xs text-gray-500">{ivaLabel[l.iva_tipo]}</td>
                         <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.precio_venta)}</td>
                         <td className="py-2 px-3 text-right tabular-nums font-semibold text-gray-800">
-                          {formatGs(l.total)}
-                          <div className="text-[11px] font-normal text-emerald-700">{usdDe(l.total)}</div>
+                          {cab.moneda === "USD" ? usdDe(l.total) : formatGs(l.total)}
+                          <div className="text-[11px] font-normal text-emerald-700">{cab.moneda === "USD" ? formatGs(l.total) : usdDe(l.total)}</div>
                         </td>
                         <td className="py-2 px-3 text-right">
                           <button type="button" onClick={() => handleQuitarLinea(i)}
@@ -1199,8 +1199,8 @@ export default function NuevaCompraPage() {
                         Total compra ({lineas.length} {lineas.length === 1 ? "ítem" : "ítems"})
                       </td>
                       <td className="py-2 px-3 text-right tabular-nums font-bold text-[#4FAEB2]">
-                        {formatGs(totales.total)}
-                        <div className="text-[11px] font-normal text-emerald-700">{usdDe(totales.total)}</div>
+                        {cab.moneda === "USD" ? usdDe(totales.total) : formatGs(totales.total)}
+                        <div className="text-[11px] font-normal text-emerald-700">{cab.moneda === "USD" ? formatGs(totales.total) : usdDe(totales.total)}</div>
                       </td>
                       <td />
                     </tr>
@@ -1402,13 +1402,13 @@ export default function NuevaCompraPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-3 text-center">
                   <p className="text-xs text-gray-400 mb-1">Subtotal (sin IVA)</p>
-                  <p className="text-sm font-semibold tabular-nums text-gray-700">{formatGs(totales.subtotal)}</p>
-                  <p className="text-xs tabular-nums text-emerald-700">{usdDe(totales.subtotal)}</p>
+                  <p className="text-sm font-semibold tabular-nums text-gray-700">{cab.moneda === "USD" ? usdDe(totales.subtotal) : formatGs(totales.subtotal)}</p>
+                  <p className="text-xs tabular-nums text-emerald-700">{cab.moneda === "USD" ? formatGs(totales.subtotal) : usdDe(totales.subtotal)}</p>
                 </div>
                 <div className="bg-gray-50 border border-gray-200 rounded-lg px-3 py-3 text-center">
                   <p className="text-xs text-gray-400 mb-1">IVA</p>
-                  <p className="text-sm font-semibold tabular-nums text-gray-700">{formatGs(totales.iva)}</p>
-                  <p className="text-xs tabular-nums text-emerald-700">{usdDe(totales.iva)}</p>
+                  <p className="text-sm font-semibold tabular-nums text-gray-700">{cab.moneda === "USD" ? usdDe(totales.iva) : formatGs(totales.iva)}</p>
+                  <p className="text-xs tabular-nums text-emerald-700">{cab.moneda === "USD" ? formatGs(totales.iva) : usdDe(totales.iva)}</p>
                 </div>
               </div>
               <div className="flex flex-wrap items-end justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-3">
@@ -1429,8 +1429,8 @@ export default function NuevaCompraPage() {
               </div>
               <div className="bg-[#4FAEB2] text-white rounded-lg px-3 py-3 text-center">
                 <p className="text-xs text-gray-200 mb-1">Total a pagar</p>
-                <p className="text-lg font-bold tabular-nums">{formatGs(totalAPagar)}</p>
-                <p className="text-sm tabular-nums">{usdDe(totalAPagar)}</p>
+                <p className="text-lg font-bold tabular-nums">{cab.moneda === "USD" ? usdDe(totalAPagar) : formatGs(totalAPagar)}</p>
+                <p className="text-sm tabular-nums">{cab.moneda === "USD" ? formatGs(totalAPagar) : usdDe(totalAPagar)}</p>
               </div>
             </section>
           )}
