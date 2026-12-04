@@ -1276,7 +1276,7 @@ export default function NuevaCompraPage() {
                       </td>
                       <td className="py-2 px-3 text-right tabular-nums font-bold text-[#4FAEB2]">
                         {cab.moneda === "USD" ? usdDe(totales.total) : formatGs(totales.total)}
-                        <div className="text-[11px] font-normal text-emerald-700">{cab.moneda === "USD" ? formatGs(totales.total) : usdDe(totales.total)}</div>
+                        <div className="text-sm font-semibold text-emerald-700">{cab.moneda === "USD" ? formatGs(totales.total) : usdDe(totales.total)}</div>
                       </td>
                       <td />
                     </tr>
@@ -1505,8 +1505,10 @@ export default function NuevaCompraPage() {
               </div>
               <div className="bg-[#4FAEB2] text-white rounded-lg px-3 py-3 text-center">
                 <p className="text-xs text-gray-200 mb-1">Total a pagar</p>
-                <p className="text-lg font-bold tabular-nums">{cab.moneda === "USD" ? usdDe(totalAPagar) : formatGs(totalAPagar)}</p>
-                <p className="text-sm tabular-nums">{cab.moneda === "USD" ? formatGs(totalAPagar) : usdDe(totalAPagar)}</p>
+                <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
+                  <p className="text-lg font-bold tabular-nums">{cab.moneda === "USD" ? usdDe(totalAPagar) : formatGs(totalAPagar)}</p>
+                  <p className="text-lg font-semibold tabular-nums text-white/90">{cab.moneda === "USD" ? formatGs(totalAPagar) : usdDe(totalAPagar)}</p>
+                </div>
               </div>
             </section>
           )}
