@@ -31,7 +31,7 @@ export async function POST(
     const esSupervisor = isErpRolSupervisor(ctx.auth.rol);
     if (!esAdmin && !esSupervisor) {
       return NextResponse.json(
-        errorResponse("Recibir compras lo hace un supervisor (1ª aprobación) o un administrador (2ª)."),
+        errorResponse("Recibir compras lo hace un supervisor o un administrador."),
         { status: 403 }
       );
     }

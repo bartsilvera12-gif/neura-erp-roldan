@@ -548,10 +548,15 @@ export async function avanzarFlujoCompra(
           WHERE empresa_id = $1::uuid AND numero_control = $2`,
         [empresaId, numero, quien.id, quien.nombre]
       );
-      mensaje = `${numero}: primera aprobación (1/2). Falta la aprobación de un administrador.`;
+      mensaje = `${numero}: primera aprobación (1/2). Falta la aprobación de otro supervisor o administrador.`;
     } else {
-      if (!quien.esAdmin) throw new ErrorFlujo("La segunda aprobación la hace un administrador.", 403);
-      if (quien.id && h.aprobada_1_por && h.aprobada_1_por === quien.id) {
+      if (!quien.esAdmin && !quien.esSupervisor) {
+        throw new ErrorFlujo("La segunda aprobación la hace un supervisor o un administrador.", 403);
+      }
+      if (
+        (quien.id && h.aprobada_1_por && h.aprobada_1_por === quien.id) ||
+        (!quien.id && h.aprobada_1_nombre && h.aprobada_1_nombre === quien.nombre)
+      ) {
         throw new ErrorFlujo("Ya hiciste la primera aprobación. La segunda la tiene que hacer otra persona.");
       }
       if (aprobaciones < 2) {

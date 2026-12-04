@@ -572,7 +572,7 @@ export async function POST(request: NextRequest) {
 
       const avisoAprobacion = conAprobacion
         ? `Compra ${out.numero_control} guardada «En tránsito». ` +
-          "La mercadería entra al stock cuando un supervisor y un administrador la marquen «Recibido»."
+          "La mercadería entra al stock cuando dos personas distintas (supervisor o administrador) la marquen «Recibido»."
         : null;
       const warning =
         [avisoAprobacion, out.movimiento_warning, ...loteWarnings].filter(Boolean).join(" · ") || null;

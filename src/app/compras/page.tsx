@@ -148,7 +148,7 @@ function EstadoCompra({ g }: { g: GrupoCompra }) {
       {conFlujo && (
         <span
           className={`ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${aprob >= 2 ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}
-          title="Aprobaciones: 1ª supervisor, 2ª administrador"
+          title="Aprobaciones: dos personas distintas, supervisor o administrador"
         >
           {aprob}/2
         </span>
@@ -806,7 +806,7 @@ function DetalleCompraModal({
   // 1ª aprobación: supervisor (o administrador). 2ª: administrador distinto.
   const puedeRecibir =
     conFlujo && etapa === "en_transito" && !g.yo_aprobe &&
-    (aprob === 0 ? isAdmin || isSupervisor : isAdmin);
+    (isAdmin || isSupervisor);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -865,8 +865,8 @@ function DetalleCompraModal({
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Aprobación y recepción</p>
               <ol className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                 {[
-                  { t: "1ª aprobación (supervisor)", v: g.aprobada_1_nombre },
-                  { t: "2ª aprobación (administrador)", v: g.aprobada_2_nombre },
+                  { t: "1ª aprobación", v: g.aprobada_1_nombre },
+                  { t: "2ª aprobación", v: g.aprobada_2_nombre },
                   { t: "En tránsito", v: g.en_transito_nombre },
                   { t: "Recibido", v: g.recibida_nombre },
                 ].map((p) => (
@@ -879,8 +879,8 @@ function DetalleCompraModal({
               {etapa !== "recibida" && (
                 <p className="mt-3 text-xs text-slate-500">
                   {aprob === 0
-                    ? "En tránsito. Un supervisor hace la primera aprobación con «Recibido» y después un administrador la segunda. El stock entra recién con la segunda."
-                    : "Primera aprobación hecha. Falta que un administrador (otra persona) marque «Recibido»: ahí entra al stock."}
+                    ? "En tránsito. Un supervisor o administrador hace la primera aprobación con «Recibido» y otra persona (supervisor o administrador) la segunda. El stock entra recién con la segunda."
+                    : "Primera aprobación hecha. Falta que otro supervisor o administrador (otra persona) marque «Recibido»: ahí entra al stock."}
                 </p>
               )}
               {flujoError && (
