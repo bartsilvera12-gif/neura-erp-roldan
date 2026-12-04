@@ -280,7 +280,11 @@ export async function GET(request: NextRequest) {
       if (count != null) totalCount = count;
       if (batch.length < CHUNK) break;
     }
-    const rows = await conImagenesFirmadas(ctx.supabase, await conDeposito(allRows.map(rowToApi)));
+    const rows = await conCodigosViejos(
+      ctx.supabase,
+      ctx.auth.empresa_id,
+      await conImagenesFirmadas(ctx.supabase, await conDeposito(allRows.map(rowToApi)))
+    );
     return NextResponse.json(
       successResponse({ productos: rows, total: totalCount || rows.length, limit, offset })
     );

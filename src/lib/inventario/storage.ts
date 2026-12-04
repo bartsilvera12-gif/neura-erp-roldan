@@ -123,6 +123,11 @@ function rowToProducto(row: ProductoRow): Producto {
       const v = (row as unknown as { stock_global?: unknown }).stock_global;
       return v == null ? null : Number(v);
     })(),
+    // Códigos del sistema anterior (con sus ceros); la API los trae, el mapeo los descartaba.
+    codigos_anteriores: (() => {
+      const v = (row as unknown as { codigos_anteriores?: unknown }).codigos_anteriores;
+      return Array.isArray(v) ? v.map((c) => String(c)) : undefined;
+    })(),
   };
 }
 

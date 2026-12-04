@@ -81,16 +81,27 @@ export async function codigosAnterioresDe(
   const mapa = new Map<string, CodigoAnterior[]>();
   if (productoIds.length === 0) return mapa;
   try {
-    const { data, error } = await supabase
-      .from("producto_codigos_anteriores")
-      .select("producto_id, codigo, vigente_hasta")
-      .eq("empresa_id", empresaId)
-      .in("producto_id", productoIds.slice(0, 1000));
-    if (error) return mapa;
-    for (const f of (data ?? []) as CodigoAnterior[]) {
-      const ya = mapa.get(f.producto_id) ?? [];
-      ya.push(f);
-      mapa.set(f.producto_id, ya);
+    // En tandas: con miles de ids la URL queda enorme y la consulta falla o se corta.
+    const TANDA = 100;
+    const tandas: string[][] = [];
+    for (let i = 0; i < productoIds.length; i += TANDA) tandas.push(productoIds.slice(i, i + TANDA));
+    const resultados = await Promise.all(
+      tandas.map((ids) =>
+        supabase
+          .from("producto_codigos_anteriores")
+          .select("producto_id, codigo, vigente_hasta")
+          .eq("empresa_id", empresaId)
+          .in("producto_id", ids)
+          .limit(1000)
+      )
+    );
+    for (const { data, error } of resultados) {
+      if (error) continue;
+      for (const f of (data ?? []) as CodigoAnterior[]) {
+        const ya = mapa.get(f.producto_id) ?? [];
+        ya.push(f);
+        mapa.set(f.producto_id, ya);
+      }
     }
   } catch {
     /* sin la tabla, no se muestra nada */
