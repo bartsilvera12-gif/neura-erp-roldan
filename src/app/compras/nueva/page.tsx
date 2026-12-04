@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import MontoInput from "@/components/ui/MontoInput";
-import { formatearNumeroFactura } from "@/lib/formato/numero-factura";
+import { formatearNumeroFactura, completarNumeroFactura } from "@/lib/formato/numero-factura";
 import SearchableSelect, { type SearchableSelectHandle } from "@/components/ui/SearchableSelect";
 import { saveCompraMulti, uploadComprobante, type CompraItemPayload } from "@/lib/compras/storage";
 import { getProveedores, proveedorExiste, createProveedor } from "@/lib/proveedores/storage";
@@ -787,7 +787,7 @@ export default function NuevaCompraPage() {
             tipo_pago: cab.tipo_pago,
             plazo_dias: cab.tipo_pago === "credito" && cab.plazo_dias ? parseInt(cab.plazo_dias) : null,
             nro_timbrado: cab.nro_timbrado,
-            numero_factura: cab.numero_factura || null,
+            numero_factura: completarNumeroFactura(cab.numero_factura) || null,
             fecha_factura: cab.fecha_factura || null,
             metodo_pago: cab.metodo_pago || null,
             estado: estadoEdit,
@@ -817,6 +817,7 @@ export default function NuevaCompraPage() {
           tipo_pago: cab.tipo_pago,
           plazo_dias: cab.tipo_pago === "credito" && cab.plazo_dias ? parseInt(cab.plazo_dias) : undefined,
           nro_timbrado: cab.nro_timbrado,
+          numero_factura: completarNumeroFactura(cab.numero_factura) || null,
           fecha_factura: cab.fecha_factura || null,
           metodo_pago: cab.metodo_pago || null,
           comprobante_storage_path: comprobante?.comprobante_storage_path ?? null,
@@ -952,6 +953,7 @@ export default function NuevaCompraPage() {
                 <label className={labelClass}>N° de factura <span className="text-red-500">*</span></label>
                 <input type="text" name="numero_factura" value={cab.numero_factura}
                   onChange={(e) => setCab((p) => ({ ...p, numero_factura: formatearNumeroFactura(e.target.value) }))}
+                  onBlur={() => setCab((p) => ({ ...p, numero_factura: completarNumeroFactura(p.numero_factura) }))}
                   placeholder="Ej: 007-001-0016173" className={inputClass} />
               </div>
               <div>

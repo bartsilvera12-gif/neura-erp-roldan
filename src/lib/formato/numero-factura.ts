@@ -12,6 +12,16 @@ export function formatearNumeroFactura(raw: string): string {
 }
 
 /**
+ * Completa con ceros a la izquierda cada tramo (EEE-CCC-FFFFFFF): "1-1-123" →
+ * "001-001-0000123". Si no hay tres tramos con dígitos, lo deja como está.
+ */
+export function completarNumeroFactura(raw: string): string {
+  const partes = String(raw ?? "").split("-").map((p) => p.replace(/\D+/g, ""));
+  if (partes.length !== 3 || partes.some((p) => !p)) return String(raw ?? "").trim();
+  return `${partes[0].padStart(3, "0").slice(0, 3)}-${partes[1].padStart(3, "0").slice(0, 3)}-${partes[2].padStart(7, "0").slice(0, 7)}`;
+}
+
+/**
  * Idem para display de un número guardado: si ya viene con guiones, respeta;
  * si viene solo con dígitos, aplica el formato. Útil para tablas y comprobantes.
  */
