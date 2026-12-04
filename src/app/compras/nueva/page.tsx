@@ -348,6 +348,14 @@ export default function NuevaCompraPage() {
     setProveedores(data.filter((p) => p.estado === "activo"));
   }
   function recargarProductos() { getProductos().then(setProductos); }
+
+  // Código del sistema (el del sistema anterior, ej. 01561), con sus ceros.
+  // Sale de los códigos ya cargados del producto; no se genera ninguno nuevo.
+  function codigoSistemaDe(productoId: string): string {
+    const lista = productos.find((p) => p.id === productoId)?.codigos_anteriores ?? [];
+    const cod = lista.find((c) => /^\d+$/.test(c)) ?? lista[0] ?? "";
+    return /^\d+$/.test(cod) ? cod.padStart(5, "0") : cod;
+  }
   async function recargarUbicaciones() {
     try {
       const r = await fetch("/api/inventario/ubicaciones", { credentials: "include", cache: "no-store" });
@@ -1194,8 +1202,8 @@ export default function NuevaCompraPage() {
                   <thead className="bg-slate-50 text-xs text-slate-500">
                     <tr>
                       <th className="py-2 px-3 font-medium w-12">Ítem</th>
-                      <th className="py-2 px-3 font-medium">Código universal</th>
-                      <th className="py-2 px-3 font-medium">SKU</th>
+                      <th className="py-2 px-3 font-medium">Código</th>
+                      <th className="py-2 px-3 font-medium">Referencia</th>
                       <th className="py-2 px-3 font-medium">Producto</th>
                       <th className="py-2 px-3 font-medium text-right">Cant.</th>
                       <th className="py-2 px-3 font-medium text-right">Costo unit.</th>
@@ -1209,7 +1217,7 @@ export default function NuevaCompraPage() {
                     {lineas.map((l, i) => (
                       <tr key={`${l.producto_id}-${i}`} className="border-t border-slate-100">
                         <td className="py-2 px-3 tabular-nums text-gray-500">{i + 1}</td>
-                        <td className="py-2 px-3 font-mono text-xs text-gray-700">{l.codigo_universal || "—"}</td>
+                        <td className="py-2 px-3 font-mono text-xs text-gray-700">{codigoSistemaDe(l.producto_id) || "—"}</td>
                         <td className="py-2 px-3 font-mono text-xs text-gray-700">{l.sku || "—"}</td>
                         <td className="py-2 px-3">
                           <div className="font-medium text-gray-800 flex items-center gap-2">
