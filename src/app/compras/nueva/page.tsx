@@ -72,6 +72,7 @@ type LineaCompra = {
   producto_id: string;
   producto_nombre: string;
   sku: string;
+  codigo_universal?: string;
   cantidad: number;
   costo_unitario_input: number; // en la moneda de la cabecera
   costo_unitario_pyg: number;
@@ -414,7 +415,7 @@ export default function NuevaCompraPage() {
           const montoIva = ivaMonto(total, iva);
           const pv = Number(prod.precio_venta) || 0;
           nuevas.push({
-            producto_id: prod.id, producto_nombre: prod.nombre, sku: prod.sku ?? "",
+            producto_id: prod.id, producto_nombre: prod.nombre, sku: prod.sku ?? "", codigo_universal: prod.codigo_barras ?? "",
             cantidad: cant, costo_unitario_input: costoInput, costo_unitario_pyg: costo, iva_tipo: iva,
             precio_venta: pv, subtotal: total - montoIva, monto_iva: montoIva, total,
             margen_venta: pv > 0 && costo > 0 ? ((pv - costo) / pv) * 100 : null,
@@ -472,6 +473,7 @@ export default function NuevaCompraPage() {
             producto_id: pid,
             producto_nombre: String(it.producto_nombre ?? ""),
             sku: prod?.sku ?? "",
+            codigo_universal: prod?.codigo_barras ?? "",
             cantidad: Number(it.cantidad) || 0,
             costo_unitario_input: Number(it.costo_unitario_original) || Number(it.costo_unitario) || 0,
             costo_unitario_pyg: Number(it.costo_unitario) || 0,
@@ -618,6 +620,7 @@ export default function NuevaCompraPage() {
         producto_id: prod.id,
         producto_nombre: prod.nombre,
         sku: prod.sku,
+        codigo_universal: prod.codigo_barras ?? "",
         cantidad: nlCant,
         costo_unitario_input: nlCostoInput,
         costo_unitario_pyg: nlCostoPYG,
@@ -1187,7 +1190,8 @@ export default function NuevaCompraPage() {
                   <thead className="bg-slate-50 text-xs text-slate-500">
                     <tr>
                       <th className="py-2 px-3 font-medium w-12">Ítem</th>
-                      <th className="py-2 px-3 font-medium">Código</th>
+                      <th className="py-2 px-3 font-medium">Código universal</th>
+                      <th className="py-2 px-3 font-medium">SKU</th>
                       <th className="py-2 px-3 font-medium">Producto</th>
                       <th className="py-2 px-3 font-medium text-right">Cant.</th>
                       <th className="py-2 px-3 font-medium text-right">Costo unit.</th>
@@ -1201,6 +1205,7 @@ export default function NuevaCompraPage() {
                     {lineas.map((l, i) => (
                       <tr key={`${l.producto_id}-${i}`} className="border-t border-slate-100">
                         <td className="py-2 px-3 tabular-nums text-gray-500">{i + 1}</td>
+                        <td className="py-2 px-3 font-mono text-xs text-gray-700">{l.codigo_universal || "—"}</td>
                         <td className="py-2 px-3 font-mono text-xs text-gray-700">{l.sku || "—"}</td>
                         <td className="py-2 px-3">
                           <div className="font-medium text-gray-800 flex items-center gap-2">
@@ -1316,7 +1321,7 @@ export default function NuevaCompraPage() {
                   options={productos.map((p) => ({
                     id: p.id,
                     label: p.nombre,
-                    hint: `${p.sku} · stock ${p.stock_actual}${productoEnDolares(p) ? " · USD" : ""}`,
+                    hint: `${p.codigo_barras ? `${p.codigo_barras} · ` : ""}${p.sku} · stock ${p.stock_actual}${productoEnDolares(p) ? " · USD" : ""}`,
                   }))}
                   placeholder="Buscar producto por nombre o SKU…"
                   emptyText="Sin productos que coincidan"
