@@ -1247,7 +1247,10 @@ export default function NuevaCompraPage() {
                         </>
                         )}
                         <td className="py-2 px-3 text-xs text-gray-500">{ivaLabel[l.iva_tipo]}</td>
-                        <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.precio_venta)}</td>
+                        <td className="py-2 px-3 text-right tabular-nums text-gray-800 font-medium">
+                          {cab.moneda === "USD" ? usdDe(l.precio_venta) : formatGs(l.precio_venta)}
+                          <div className="text-[11px] font-normal text-emerald-700">{cab.moneda === "USD" ? formatGs(l.precio_venta) : usdDe(l.precio_venta)}</div>
+                        </td>
                         <td className="py-2 px-3 text-right tabular-nums font-semibold text-gray-800">
                           {cab.moneda === "USD" ? usdDe(l.total) : formatGs(l.total)}
                           <div className="text-[11px] font-normal text-emerald-700">{cab.moneda === "USD" ? formatGs(l.total) : usdDe(l.total)}</div>
@@ -1457,10 +1460,21 @@ export default function NuevaCompraPage() {
 
               {(nlSubtotal > 0 || (verCostos && nlMargen !== null)) && (
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-gray-500">
-                  {cab.moneda === "USD" && nlCostoPYG > 0 && <span>≈ {formatGs(nlCostoPYG)}/u</span>}
-                  {nlCostoPYG > 0 && <span>Costo unit.: <strong className="text-gray-700">{formatGs(nlCostoPYG)} · {cab.moneda === "USD" ? `USD ${nlCostoInput.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : usdDe(nlCostoPYG)}</strong></span>}
-                  {nlSubtotal > 0 && <span>Subtotal: <strong className="text-gray-700">{formatGs(nlSubtotal)} · {usdDe(nlSubtotal)}</strong></span>}
-                  {nlSubtotal > 0 && <span>Total línea: <strong className="text-gray-700">{formatGs(nlTotal)} · {usdDe(nlTotal)}</strong></span>}
+                  {nlCostoPYG > 0 && (
+                    <span>Costo unit.: {cab.moneda === "USD"
+                      ? <><strong className="text-sm text-gray-800">{`USD ${nlCostoInput.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`}</strong> <span className="text-[11px] text-emerald-700">≈ {formatGs(nlCostoPYG)}</span></>
+                      : <><strong className="text-sm text-gray-800">{formatGs(nlCostoPYG)}</strong> <span className="text-[11px] text-emerald-700">≈ {usdDe(nlCostoPYG)}</span></>}</span>
+                  )}
+                  {nlSubtotal > 0 && (
+                    <span>Subtotal: {cab.moneda === "USD"
+                      ? <><strong className="text-sm text-gray-800">{usdDe(nlSubtotal)}</strong> <span className="text-[11px] text-emerald-700">≈ {formatGs(nlSubtotal)}</span></>
+                      : <><strong className="text-sm text-gray-800">{formatGs(nlSubtotal)}</strong> <span className="text-[11px] text-emerald-700">≈ {usdDe(nlSubtotal)}</span></>}</span>
+                  )}
+                  {nlSubtotal > 0 && (
+                    <span>Total línea: {cab.moneda === "USD"
+                      ? <><strong className="text-sm text-gray-800">{usdDe(nlTotal)}</strong> <span className="text-[11px] text-emerald-700">≈ {formatGs(nlTotal)}</span></>
+                      : <><strong className="text-sm text-gray-800">{formatGs(nlTotal)}</strong> <span className="text-[11px] text-emerald-700">≈ {usdDe(nlTotal)}</span></>}</span>
+                  )}
                   {verCostos && nlMargen !== null && <span className={margenColor(nlMargen)}>Margen: {nlMargen.toFixed(1)}%</span>}
                 </div>
               )}
