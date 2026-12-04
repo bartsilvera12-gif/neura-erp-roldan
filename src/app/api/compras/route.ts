@@ -14,7 +14,46 @@ import {
 } from "@/lib/compras/server/compras-pg";
 import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
+import { formatearNumeroFactura } from "@/lib/formato/numero-factura";
 import { MAX_ITEMS_COMPRA, mensajeTopeCompra } from "@/lib/compras/tope";
+
+type DatosFactura = { proveedorId: string; nroTimbrado: string; numeroFactura: string; fechaFactura: string };
+
+/** Obligatorios de una compra: proveedor, timbrado, N° y fecha de factura. */
+function faltantesFactura(d: DatosFactura): string | null {
+  const f: string[] = [];
+  if (!d.proveedorId) f.push("el proveedor");
+  if (!d.nroTimbrado) f.push("el N° de timbrado");
+  if (!d.numeroFactura) f.push("el N° de factura");
+  if (!d.fechaFactura) f.push("la fecha de la factura");
+  return f.length ? `Falta ${f.join(", ")}.` : null;
+}
+
+/** Devuelve un mensaje si ese proveedor ya tiene cargada esa factura (comparando solo dígitos). */
+async function facturaDuplicada(
+  ctx: NonNullable<Awaited<ReturnType<typeof getTenantSupabaseFromAuth>>>,
+  proveedorId: string,
+  numeroFactura: string,
+  excluirNumeroControl?: string
+): Promise<string | null> {
+  const digitos = numeroFactura.replace(/\D+/g, "");
+  if (!digitos) return null;
+  const { data, error } = await ctx.supabase
+    .from("compras")
+    .select("numero_control, numero_factura, estado")
+    .eq("empresa_id", ctx.auth.empresa_id)
+    .eq("proveedor_id", proveedorId)
+    .not("numero_factura", "is", null);
+  if (error) return null;
+  for (const r of (data ?? []) as { numero_control: string; numero_factura: string | null; estado: string | null }[]) {
+    if (r.estado === "anulada") continue;
+    if (excluirNumeroControl && r.numero_control === excluirNumeroControl) continue;
+    if (String(r.numero_factura ?? "").replace(/\D+/g, "") === digitos) {
+      return `Ya existe una compra de este proveedor con la factura ${numeroFactura} (${r.numero_control}).`;
+    }
+  }
+  return null;
+}
 
 /**
  * GET /api/compras — lista via PG directo.
@@ -229,8 +268,15 @@ export async function PUT(request: NextRequest) {
     const plazoDias = tipoPago === "credito" && body.plazo_dias != null && String(body.plazo_dias).trim() !== ""
       ? parseInt(String(body.plazo_dias), 10) || null : null;
     const nroTimbrado = String(body.nro_timbrado ?? "").trim().toUpperCase() || null;
-    const numeroFactura = body.numero_factura != null && String(body.numero_factura).trim() !== "" ? String(body.numero_factura).trim() : null;
+    const numeroFactura = formatearNumeroFactura(String(body.numero_factura ?? "")) || null;
     const fechaFactura = typeof body.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.fecha_factura) ? body.fecha_factura : null;
+    {
+      const pid = body.proveedor_id != null ? String(body.proveedor_id).trim() : "";
+      const falta = faltantesFactura({ proveedorId: pid, nroTimbrado: nroTimbrado ?? "", numeroFactura: numeroFactura ?? "", fechaFactura: fechaFactura ?? "" });
+      if (falta) return NextResponse.json(errorResponse(falta), { status: 400 });
+      const dup = await facturaDuplicada(ctx, pid, numeroFactura!, numeroControl);
+      if (dup) return NextResponse.json(errorResponse(dup), { status: 409 });
+    }
     // Los cuatro medios viven en un solo lugar (`pago-caja.ts`). Antes la lista
     // estaba escrita a mano acá y en otros dos puntos de este archivo, y un
     // "cheque" se guardaba como null sin que nadie se enterara.
@@ -319,7 +365,17 @@ export async function POST(request: NextRequest) {
     const req = (k: string) => body[k] != null && String(body[k]).trim() !== "";
 
     if (!req("proveedor_id")) return NextResponse.json(errorResponse("Falta el proveedor."), { status: 400 });
-    // El timbrado es opcional (pedido del cliente: sin validaciones en compras).
+    {
+      const falta = faltantesFactura({
+        proveedorId: String(body.proveedor_id ?? "").trim(),
+        nroTimbrado: String(body.nro_timbrado ?? "").trim(),
+        numeroFactura: formatearNumeroFactura(String(body.numero_factura ?? "")),
+        fechaFactura: typeof body.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.fecha_factura) ? body.fecha_factura : "",
+      });
+      if (falta) return NextResponse.json(errorResponse(falta), { status: 400 });
+      const dup = await facturaDuplicada(ctx, String(body.proveedor_id).trim(), formatearNumeroFactura(String(body.numero_factura)));
+      if (dup) return NextResponse.json(errorResponse(dup), { status: 409 });
+    }
 
     const ivaOk = (v: unknown) => (["exenta", "0", "5", "10"].includes(String(v)) ? (String(v) === "0" ? "exenta" : String(v)) : "10");
 
@@ -376,7 +432,7 @@ export async function POST(request: NextRequest) {
       tipo_pago: tipoPagoPost,
       plazo_dias: plazoDiasPost,
       nro_timbrado: String(body.nro_timbrado ?? "").trim().toUpperCase(),
-      numero_factura: body.numero_factura != null && String(body.numero_factura).trim() !== "" ? String(body.numero_factura).trim() : null,
+      numero_factura: formatearNumeroFactura(String(body.numero_factura ?? "")) || null,
       fecha_factura: fechaFactura,
       metodo_pago: metodoPago,
       comprobante_url: body.comprobante_url != null && String(body.comprobante_url).trim() !== "" ? String(body.comprobante_url) : null,

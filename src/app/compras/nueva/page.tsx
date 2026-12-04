@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import MontoInput from "@/components/ui/MontoInput";
+import { formatearNumeroFactura } from "@/lib/formato/numero-factura";
 import SearchableSelect, { type SearchableSelectHandle } from "@/components/ui/SearchableSelect";
 import { saveCompraMulti, uploadComprobante, type CompraItemPayload } from "@/lib/compras/storage";
 import { getProveedores, proveedorExiste, createProveedor } from "@/lib/proveedores/storage";
@@ -719,6 +720,9 @@ export default function NuevaCompraPage() {
     } else if (nl.producto_id) {
       faltan.push(`${productoSel?.nombre ?? "Hay un producto"} quedó elegido sin agregar: agregalo con «+ Agregar producto a la compra» o borrá la selección.`);
     }
+    if (!cab.nro_timbrado.trim()) faltan.push("Ingresá el N° de timbrado.");
+    if (!cab.numero_factura.trim()) faltan.push("Ingresá el N° de factura.");
+    if (!cab.fecha_factura) faltan.push("Ingresá la fecha de la factura.");
     if (cab.moneda === "USD" && tipoCambioNum <= 0) faltan.push("Cargá el tipo de cambio (USD → Gs.).");
     if (faltan.length > 0) {
       return setErrorSubmit(faltan.length === 1 ? faltan[0] : `Para guardar la compra falta:\n• ${faltan.join("\n• ")}`);
@@ -931,19 +935,19 @@ export default function NuevaCompraPage() {
             <SectionTitle>Comprobante y proveedor</SectionTitle>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>N° de timbrado <span className="text-gray-400 font-normal">(opcional)</span></label>
+                <label className={labelClass}>N° de timbrado <span className="text-red-500">*</span></label>
                 <input type="text" name="nro_timbrado" value={cab.nro_timbrado}
                   onChange={(e) => setCab((p) => ({ ...p, nro_timbrado: e.target.value }))}
                   placeholder="Ej: 16110567" className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>N° de factura <span className="text-gray-400 font-normal">(opcional)</span></label>
+                <label className={labelClass}>N° de factura <span className="text-red-500">*</span></label>
                 <input type="text" name="numero_factura" value={cab.numero_factura}
-                  onChange={(e) => setCab((p) => ({ ...p, numero_factura: e.target.value }))}
+                  onChange={(e) => setCab((p) => ({ ...p, numero_factura: formatearNumeroFactura(e.target.value) }))}
                   placeholder="Ej: 007-001-0016173" className={inputClass} />
               </div>
               <div>
-                <label className={labelClass}>Fecha de la factura <span className="text-gray-400 font-normal">(opcional)</span></label>
+                <label className={labelClass}>Fecha de la factura <span className="text-red-500">*</span></label>
                 <input
                   type="date"
                   value={cab.fecha_factura}
