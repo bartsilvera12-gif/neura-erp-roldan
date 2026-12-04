@@ -29,6 +29,16 @@ export function completarNumeroFactura(raw: string): string {
 }
 
 /**
+ * Compras: completa EEE-CCC-FFFFFF con ceros ("9-1-1732" → "009-001-001732").
+ * Si no hay tres tramos con dígitos, devuelve lo que vino (solo dígitos y guiones).
+ */
+export function completarNumeroFacturaCompra(raw: string): string {
+  const partes = String(raw ?? "").split("-").map((p) => p.replace(/\D+/g, ""));
+  if (partes.length !== 3 || partes.some((p) => !p)) return String(raw ?? "").trim();
+  return `${partes[0].padStart(3, "0").slice(-3)}-${partes[1].padStart(3, "0").slice(-3)}-${partes[2].padStart(6, "0").slice(-6)}`;
+}
+
+/**
  * Idem para display de un número guardado: si ya viene con guiones, respeta;
  * si viene solo con dígitos, aplica el formato. Útil para tablas y comprobantes.
  */

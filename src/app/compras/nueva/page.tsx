@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import MontoInput from "@/components/ui/MontoInput";
-import { formatearNumeroFactura, completarNumeroFactura } from "@/lib/formato/numero-factura";
+import { completarNumeroFacturaCompra } from "@/lib/formato/numero-factura";
 import SearchableSelect, { type SearchableSelectHandle } from "@/components/ui/SearchableSelect";
 import { saveCompraMulti, uploadComprobante, type CompraItemPayload } from "@/lib/compras/storage";
 import { getProveedores, proveedorExiste, createProveedor } from "@/lib/proveedores/storage";
@@ -728,8 +728,8 @@ export default function NuevaCompraPage() {
     } else if (nl.producto_id) {
       faltan.push(`${productoSel?.nombre ?? "Hay un producto"} quedó elegido sin agregar: agregalo con «+ Agregar producto a la compra» o borrá la selección.`);
     }
-    if (!cab.nro_timbrado.trim()) faltan.push("Ingresá el N° de timbrado.");
     if (!cab.numero_factura.trim()) faltan.push("Ingresá el N° de factura.");
+    else if (cab.numero_factura.includes("-") && !/^\d{1,3}-\d{1,3}-\d{1,6}$/.test(cab.numero_factura.trim())) faltan.push("Completá los tres campos del N° de factura (EEE – CCC – FFFFFF).");
     if (!cab.fecha_factura) faltan.push("Ingresá la fecha de la factura.");
     if (cab.moneda === "USD" && tipoCambioNum <= 0) faltan.push("Cargá el tipo de cambio (USD → Gs.).");
     if (faltan.length > 0) {
@@ -787,7 +787,7 @@ export default function NuevaCompraPage() {
             tipo_pago: cab.tipo_pago,
             plazo_dias: cab.tipo_pago === "credito" && cab.plazo_dias ? parseInt(cab.plazo_dias) : null,
             nro_timbrado: cab.nro_timbrado,
-            numero_factura: completarNumeroFactura(cab.numero_factura) || null,
+            numero_factura: completarNumeroFacturaCompra(cab.numero_factura) || null,
             fecha_factura: cab.fecha_factura || null,
             metodo_pago: cab.metodo_pago || null,
             estado: estadoEdit,
@@ -817,7 +817,7 @@ export default function NuevaCompraPage() {
           tipo_pago: cab.tipo_pago,
           plazo_dias: cab.tipo_pago === "credito" && cab.plazo_dias ? parseInt(cab.plazo_dias) : undefined,
           nro_timbrado: cab.nro_timbrado,
-          numero_factura: completarNumeroFactura(cab.numero_factura) || null,
+          numero_factura: completarNumeroFacturaCompra(cab.numero_factura) || null,
           fecha_factura: cab.fecha_factura || null,
           metodo_pago: cab.metodo_pago || null,
           comprobante_storage_path: comprobante?.comprobante_storage_path ?? null,
@@ -944,17 +944,26 @@ export default function NuevaCompraPage() {
             <SectionTitle>Comprobante y proveedor</SectionTitle>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className={labelClass}>N° de timbrado <span className="text-red-500">*</span></label>
-                <input type="text" name="nro_timbrado" value={cab.nro_timbrado}
-                  onChange={(e) => setCab((p) => ({ ...p, nro_timbrado: e.target.value }))}
-                  placeholder="Ej: 16110567" className={inputClass} />
-              </div>
-              <div>
                 <label className={labelClass}>N° de factura <span className="text-red-500">*</span></label>
-                <input type="text" name="numero_factura" value={cab.numero_factura}
-                  onChange={(e) => setCab((p) => ({ ...p, numero_factura: formatearNumeroFactura(e.target.value) }))}
-                  onBlur={() => setCab((p) => ({ ...p, numero_factura: completarNumeroFactura(p.numero_factura) }))}
-                  placeholder="Ej: 007-001-0016173" className={inputClass} />
+                <div className="flex items-center gap-2">
+                  {([["Establecimiento", "EEE", 3], ["Caja", "CCC", 3], ["Factura", "FFFFFF", 6]] as const).map(([nombre, ph, max], i) => {
+                    const partes = cab.numero_factura.split("-");
+                    return (
+                      <span key={nombre} className="flex items-center gap-2 flex-1 min-w-0">
+                        {i > 0 && <span className="text-slate-400">–</span>}
+                        <input type="text" inputMode="numeric" aria-label={nombre} placeholder={ph}
+                          value={partes[i] ?? ""}
+                          onChange={(e) => {
+                            const arr = [partes[0] ?? "", partes[1] ?? "", partes[2] ?? ""];
+                            arr[i] = e.target.value.replace(/\D+/g, "").slice(0, max);
+                            setCab((p) => ({ ...p, numero_factura: arr.every((x) => !x) ? "" : arr.join("-") }));
+                          }}
+                          onBlur={() => setCab((p) => ({ ...p, numero_factura: completarNumeroFacturaCompra(p.numero_factura) }))}
+                          className={inputClass} />
+                      </span>
+                    );
+                  })}
+                </div>
               </div>
               <div>
                 <label className={labelClass}>Fecha de la factura <span className="text-red-500">*</span></label>

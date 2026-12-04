@@ -14,16 +14,22 @@ import {
 } from "@/lib/compras/server/compras-pg";
 import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
-import { formatearNumeroFactura } from "@/lib/formato/numero-factura";
+import { formatearNumeroFactura, completarNumeroFacturaCompra } from "@/lib/formato/numero-factura";
 import { MAX_ITEMS_COMPRA, mensajeTopeCompra } from "@/lib/compras/tope";
 
-type DatosFactura = { proveedorId: string; nroTimbrado: string; numeroFactura: string; fechaFactura: string };
+type DatosFactura = { proveedorId: string; numeroFactura: string; fechaFactura: string };
 
-/** Obligatorios de una compra: proveedor, timbrado, N° y fecha de factura. */
+/** Con guiones (EEE-CCC-FFFFFF) completa ceros; sin guiones (histórico) solo formatea. */
+function normalizarNumeroFacturaCompra(raw: unknown): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+  return (s.includes("-") ? completarNumeroFacturaCompra(s) : formatearNumeroFactura(s)) || null;
+}
+
+/** Obligatorios de una compra: proveedor, N° y fecha de factura (el timbrado ya no se pide). */
 function faltantesFactura(d: DatosFactura): string | null {
   const f: string[] = [];
   if (!d.proveedorId) f.push("el proveedor");
-  if (!d.nroTimbrado) f.push("el N° de timbrado");
   if (!d.numeroFactura) f.push("el N° de factura");
   if (!d.fechaFactura) f.push("la fecha de la factura");
   return f.length ? `Falta ${f.join(", ")}.` : null;
@@ -267,12 +273,12 @@ export async function PUT(request: NextRequest) {
     const tipoPago = body.tipo_pago === "credito" ? "credito" : "contado";
     const plazoDias = tipoPago === "credito" && body.plazo_dias != null && String(body.plazo_dias).trim() !== ""
       ? parseInt(String(body.plazo_dias), 10) || null : null;
-    const nroTimbrado = String(body.nro_timbrado ?? "").trim().toUpperCase() || null;
-    const numeroFactura = formatearNumeroFactura(String(body.numero_factura ?? "")) || null;
+    const nroTimbrado = String(body.nro_timbrado ?? "").trim().toUpperCase();
+    const numeroFactura = normalizarNumeroFacturaCompra(body.numero_factura);
     const fechaFactura = typeof body.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.fecha_factura) ? body.fecha_factura : null;
     {
       const pid = body.proveedor_id != null ? String(body.proveedor_id).trim() : "";
-      const falta = faltantesFactura({ proveedorId: pid, nroTimbrado: nroTimbrado ?? "", numeroFactura: numeroFactura ?? "", fechaFactura: fechaFactura ?? "" });
+      const falta = faltantesFactura({ proveedorId: pid, numeroFactura: numeroFactura ?? "", fechaFactura: fechaFactura ?? "" });
       if (falta) return NextResponse.json(errorResponse(falta), { status: 400 });
       const dup = await facturaDuplicada(ctx, pid, numeroFactura!, numeroControl);
       if (dup) return NextResponse.json(errorResponse(dup), { status: 409 });
@@ -368,12 +374,11 @@ export async function POST(request: NextRequest) {
     {
       const falta = faltantesFactura({
         proveedorId: String(body.proveedor_id ?? "").trim(),
-        nroTimbrado: String(body.nro_timbrado ?? "").trim(),
-        numeroFactura: formatearNumeroFactura(String(body.numero_factura ?? "")),
+        numeroFactura: normalizarNumeroFacturaCompra(body.numero_factura) ?? "",
         fechaFactura: typeof body.fecha_factura === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.fecha_factura) ? body.fecha_factura : "",
       });
       if (falta) return NextResponse.json(errorResponse(falta), { status: 400 });
-      const dup = await facturaDuplicada(ctx, String(body.proveedor_id).trim(), formatearNumeroFactura(String(body.numero_factura)));
+      const dup = await facturaDuplicada(ctx, String(body.proveedor_id).trim(), normalizarNumeroFacturaCompra(body.numero_factura) ?? "");
       if (dup) return NextResponse.json(errorResponse(dup), { status: 409 });
     }
 
@@ -432,7 +437,7 @@ export async function POST(request: NextRequest) {
       tipo_pago: tipoPagoPost,
       plazo_dias: plazoDiasPost,
       nro_timbrado: String(body.nro_timbrado ?? "").trim().toUpperCase(),
-      numero_factura: formatearNumeroFactura(String(body.numero_factura ?? "")) || null,
+      numero_factura: normalizarNumeroFacturaCompra(body.numero_factura),
       fecha_factura: fechaFactura,
       metodo_pago: metodoPago,
       comprobante_url: body.comprobante_url != null && String(body.comprobante_url).trim() !== "" ? String(body.comprobante_url) : null,
