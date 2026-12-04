@@ -33,7 +33,8 @@ export type Facultad =
   | "modificar_inventario"
   | "crear_transferencias"
   | "solo_imprimir_inventario"
-  | "ver_historial_productos";
+  | "ver_historial_productos"
+  | "ver_cajas_cerradas";
 
 export interface FacultadInfo {
   clave: Facultad;
@@ -185,6 +186,16 @@ export const FACULTADES: readonly FacultadInfo[] = [
       "desde presupuestos y caja. Solo lectura: no permite modificar inventario. " +
       "El administrador siempre lo ve.",
     grupo: "Inventario",
+  },
+  {
+    clave: "ver_cajas_cerradas",
+    label: "Ver cajas cerradas",
+    descripcion:
+      "Caja → Historial de cajas: consultar e imprimir el cierre de los turnos " +
+      "ya cerrados (fecha, responsable, sucursal, totales y arqueo) de los " +
+      "últimos días. Solo lectura: no permite reabrir ni modificar cierres. " +
+      "El administrador siempre lo ve.",
+    grupo: "Caja y ventas",
   },
 ] as const;
 

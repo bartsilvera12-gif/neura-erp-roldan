@@ -175,6 +175,8 @@ const MENU_STRUCTURE: MenuItem[] = [
       { label: "Caja", href: "/ventas", exactMatch: true },
       { label: "Nueva venta", href: "/ventas/nueva" },
       { label: "Arqueo mensual", href: "/ventas/arqueo-mensual" },
+      // Solo consulta e impresión de cierres anteriores.
+      { label: "Historial de cajas", href: "/ventas/cajas-cerradas", facultad: "ver_cajas_cerradas" },
       { label: "Anticipos", href: "/anticipos" },
     ],
   },
