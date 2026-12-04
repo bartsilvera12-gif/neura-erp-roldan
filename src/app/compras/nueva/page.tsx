@@ -1142,6 +1142,8 @@ export default function NuevaCompraPage() {
                 <table className="w-full min-w-[640px] text-left text-sm">
                   <thead className="bg-slate-50 text-xs text-slate-500">
                     <tr>
+                      <th className="py-2 px-3 font-medium w-12">Ítem</th>
+                      <th className="py-2 px-3 font-medium">Código</th>
                       <th className="py-2 px-3 font-medium">Producto</th>
                       <th className="py-2 px-3 font-medium text-right">Cant.</th>
                       <th className="py-2 px-3 font-medium text-right">Costo unit.</th>
@@ -1154,6 +1156,8 @@ export default function NuevaCompraPage() {
                   <tbody>
                     {lineas.map((l, i) => (
                       <tr key={`${l.producto_id}-${i}`} className="border-t border-slate-100">
+                        <td className="py-2 px-3 tabular-nums text-gray-500">{i + 1}</td>
+                        <td className="py-2 px-3 font-mono text-xs text-gray-700">{l.sku || "—"}</td>
                         <td className="py-2 px-3">
                           <div className="font-medium text-gray-800 flex items-center gap-2">
                             {l.producto_nombre}
@@ -1163,7 +1167,6 @@ export default function NuevaCompraPage() {
                               </span>
                             )}
                           </div>
-                          <div className="font-mono text-[11px] text-gray-400">{l.sku}</div>
                           {l.controla_lote && (
                             <div className="text-[11px] text-slate-500 mt-0.5">
                               #{l.lote_numero} · vence {l.lote_fecha_vencimiento}
@@ -1171,11 +1174,12 @@ export default function NuevaCompraPage() {
                           )}
                         </td>
                         <td className="py-2 px-3 text-right tabular-nums">{l.cantidad}</td>
-                        <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.costo_unitario_pyg)}
-                          <div className="text-[11px] text-emerald-700">
-                            {cab.moneda === "USD" && l.costo_unitario_input > 0
-                              ? `USD ${l.costo_unitario_input.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
-                              : usdDe(l.costo_unitario_pyg)}
+                        <td className="py-2 px-3 text-right tabular-nums text-gray-800 font-medium">
+                          {cab.moneda === "USD" && l.costo_unitario_input > 0
+                            ? `USD ${l.costo_unitario_input.toLocaleString("es-PY", { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`
+                            : formatGs(l.costo_unitario_pyg)}
+                          <div className="text-[11px] font-normal text-emerald-700">
+                            {cab.moneda === "USD" && l.costo_unitario_input > 0 ? formatGs(l.costo_unitario_pyg) : usdDe(l.costo_unitario_pyg)}
                           </div>
                         </td>
                         <td className="py-2 px-3 text-xs text-gray-500">{ivaLabel[l.iva_tipo]}</td>
@@ -1195,7 +1199,7 @@ export default function NuevaCompraPage() {
                   </tbody>
                   <tfoot>
                     <tr className="border-t border-slate-200 bg-slate-50/60">
-                      <td className="py-2 px-3 text-xs font-semibold uppercase tracking-wide text-gray-500" colSpan={5}>
+                      <td className="py-2 px-3 text-xs font-semibold uppercase tracking-wide text-gray-500" colSpan={7}>
                         Total compra ({lineas.length} {lineas.length === 1 ? "ítem" : "ítems"})
                       </td>
                       <td className="py-2 px-3 text-right tabular-nums font-bold text-[#4FAEB2]">
