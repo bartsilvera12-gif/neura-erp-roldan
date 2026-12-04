@@ -653,6 +653,50 @@ export default function NuevaCompraPage() {
 
   function handleQuitarLinea(idx: number) {
     setLineas((prev) => prev.filter((_, i) => i !== idx));
+    setEditIdx(null);
+  }
+
+  // ── Editar cantidad y costo de una línea ya agregada ────────────────────────
+  const [editIdx, setEditIdx] = useState<number | null>(null);
+  const [editCant, setEditCant] = useState("");
+  const [editCosto, setEditCosto] = useState("");
+
+  function handleEditarLinea(idx: number) {
+    const l = lineas[idx];
+    if (!l) return;
+    setEditIdx(idx);
+    setEditCant(String(l.cantidad));
+    setEditCosto(String(cab.moneda === "USD" && l.costo_unitario_input > 0 ? l.costo_unitario_input : l.costo_unitario_pyg));
+    setErrorLinea(null);
+  }
+
+  function handleGuardarEdicion() {
+    if (editIdx === null) return;
+    const cant = parseFloat(editCant) || 0;
+    const costoInput = parseFloat(editCosto) || 0;
+    if (cant <= 0) return setErrorLinea("La cantidad debe ser mayor a 0.");
+    if (costoInput <= 0) return setErrorLinea("El costo unitario debe ser mayor a 0.");
+    if (cab.moneda === "USD" && tipoCambioNum <= 0)
+      return setErrorLinea("Cargá el tipo de cambio (USD → Gs.) en la cabecera.");
+    const costoPyg = cab.moneda === "USD" ? aGuaranies(costoInput, tipoCambioNum) : costoInput;
+    setErrorLinea(null);
+    setLineas((prev) => prev.map((l, i) => {
+      if (i !== editIdx) return l;
+      const total = cant * costoPyg;
+      const iva = ivaMonto(total, l.iva_tipo);
+      const precioPyg = l.precio_venta;
+      return {
+        ...l,
+        cantidad: cant,
+        costo_unitario_input: costoInput,
+        costo_unitario_pyg: costoPyg,
+        subtotal: total - iva,
+        monto_iva: iva,
+        total,
+        margen_venta: precioPyg > 0 && costoPyg > 0 ? ((precioPyg - costoPyg) / precioPyg) * 100 : l.margen_venta,
+      };
+    }));
+    setEditIdx(null);
   }
 
   // ── Submit ──────────────────────────────────────────────────────────────────
@@ -1173,6 +1217,19 @@ export default function NuevaCompraPage() {
                             </div>
                           )}
                         </td>
+                        {editIdx === i ? (
+                          <>
+                            <td className="py-2 px-3 text-right">
+                              <input type="number" min="0" step="any" value={editCant} onChange={(e) => setEditCant(e.target.value)}
+                                aria-label="Cantidad" className="w-20 rounded border border-slate-300 px-2 py-1 text-right text-sm" />
+                            </td>
+                            <td className="py-2 px-3 text-right">
+                              <input type="number" min="0" step="any" value={editCosto} onChange={(e) => setEditCosto(e.target.value)}
+                                aria-label="Costo unitario" className="w-28 rounded border border-slate-300 px-2 py-1 text-right text-sm" />
+                            </td>
+                          </>
+                        ) : (
+                        <>
                         <td className="py-2 px-3 text-right tabular-nums">{l.cantidad}</td>
                         <td className="py-2 px-3 text-right tabular-nums text-gray-800 font-medium">
                           {cab.moneda === "USD" && l.costo_unitario_input > 0
@@ -1182,13 +1239,28 @@ export default function NuevaCompraPage() {
                             {cab.moneda === "USD" && l.costo_unitario_input > 0 ? formatGs(l.costo_unitario_pyg) : usdDe(l.costo_unitario_pyg)}
                           </div>
                         </td>
+                        </>
+                        )}
                         <td className="py-2 px-3 text-xs text-gray-500">{ivaLabel[l.iva_tipo]}</td>
                         <td className="py-2 px-3 text-right tabular-nums text-gray-600">{formatGs(l.precio_venta)}</td>
                         <td className="py-2 px-3 text-right tabular-nums font-semibold text-gray-800">
                           {cab.moneda === "USD" ? usdDe(l.total) : formatGs(l.total)}
                           <div className="text-[11px] font-normal text-emerald-700">{cab.moneda === "USD" ? formatGs(l.total) : usdDe(l.total)}</div>
                         </td>
-                        <td className="py-2 px-3 text-right">
+                        <td className="py-2 px-3 text-right whitespace-nowrap space-x-3">
+                          {editIdx === i ? (
+                            <>
+                              <button type="button" onClick={handleGuardarEdicion}
+                                className="text-emerald-600 hover:text-emerald-800 text-xs font-medium">Aceptar</button>
+                              <button type="button" onClick={() => { setEditIdx(null); setErrorLinea(null); }}
+                                className="text-slate-500 hover:text-slate-700 text-xs font-medium">Cancelar</button>
+                            </>
+                          ) : (
+                            <button type="button" onClick={() => handleEditarLinea(i)}
+                              className="text-[#4FAEB2] hover:underline text-xs font-medium" aria-label="Editar línea">
+                              Editar
+                            </button>
+                          )}
                           <button type="button" onClick={() => handleQuitarLinea(i)}
                             className="text-red-500 hover:text-red-700 text-xs font-medium" aria-label="Quitar línea">
                             Quitar
