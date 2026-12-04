@@ -7,12 +7,12 @@ function diaSemana(ymd: string): number {
 }
 
 /**
- * Primer día (`YYYY-MM-DD`) de la ventana de los últimos N días hábiles
- * (lunes a viernes), contando `hoy` si es día hábil. Los fines de semana no
- * cuentan: un viernes cerrado se sigue viendo el lunes y el martes.
+ * Primer día (`YYYY-MM-DD`) de la ventana: hoy + los N días hábiles
+ * anteriores (lunes a viernes), sin contar hoy. Un viernes se ve hoy más
+ * martes, miércoles y jueves.
  */
 export function desdeDiasHabiles(hoy: string, habiles = 3): string {
-  let cursor = hoy;
+  let cursor = sumarDiasYmd(hoy, -1);
   let contados = 0;
   for (let i = 0; i < 30; i++) {
     const dow = diaSemana(cursor);

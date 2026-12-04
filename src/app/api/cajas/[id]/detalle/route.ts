@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { rechazoCierreAnterior } from "@/lib/caja/server/acceso-cierre";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
@@ -20,7 +21,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
     const sucursalId = exigirSucursal(ctx.auth.sucursal_id);
@@ -28,6 +29,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
 
     const resumen = await getResumenCaja(ctx.supabase, empresaId, cajaId, sucursalId);
     if (!resumen) return NextResponse.json(errorResponse("Turno de caja no encontrado."), { status: 404 });
+    const rechazo = await rechazoCierreAnterior(ctx, resumen.caja);
+    if (rechazo) return NextResponse.json(errorResponse(rechazo), { status: 403 });
     const detalle = await getDetalleCaja(ctx.supabase, empresaId, cajaId, sucursalId);
 
     // Los ítems de las ventas del turno, para poder abrir cada venta sin otra

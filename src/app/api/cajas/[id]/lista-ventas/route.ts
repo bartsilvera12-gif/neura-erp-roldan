@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { rechazoCierreAnterior } from "@/lib/caja/server/acceso-cierre";
 import { errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { exigirSucursal } from "@/lib/sucursales/filtro";
@@ -46,7 +47,7 @@ const ESTADO: Record<string, string> = {
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
     const sucursalId = exigirSucursal(ctx.auth.sucursal_id);
@@ -55,6 +56,8 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     const detalle = await getDetalleCaja(ctx.supabase, empresaId, cajaId, sucursalId);
     if (!detalle) return new NextResponse("Turno de caja no encontrado.", { status: 404 });
     const c = detalle.caja;
+    const rechazo = await rechazoCierreAnterior(ctx, c);
+    if (rechazo) return new NextResponse(rechazo, { status: 403 });
     const ventas = detalle.ventas;
     const ids = ventas.map((v) => v.id);
 
