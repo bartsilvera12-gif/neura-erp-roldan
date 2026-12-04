@@ -964,6 +964,9 @@ export default function NuevaCompraPage() {
                     );
                   })}
                 </div>
+                {/^\d{1,3}-\d{1,3}-\d{1,6}$/.test(cab.numero_factura.trim()) && (
+                  <p className="mt-1 text-xs text-slate-500">Se guardará como {completarNumeroFacturaCompra(cab.numero_factura)}</p>
+                )}
               </div>
               <div>
                 <label className={labelClass}>Fecha de la factura <span className="text-red-500">*</span></label>
