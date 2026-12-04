@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuthWithRol, isAdmin } from "@/lib/middleware/auth";
+import { isErpRolSupervisor } from "@/lib/usuarios/erp-rol-normalize";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { createServiceRoleClientForEmpresa } from "@/lib/supabase/empresa-data-schema";
 import { descuentoMaximoDe } from "@/lib/ventas/server/descuento-maximo";
@@ -56,6 +57,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json(successResponse({
     rol: auth.rol ?? null,
     isAdmin: isAdmin(auth),
+    isSupervisor: isErpRolSupervisor(auth.rol),
     facultades,
     reportes,
     descuentoMaximo,

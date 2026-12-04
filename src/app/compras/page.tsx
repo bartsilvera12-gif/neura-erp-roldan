@@ -120,8 +120,8 @@ function etapaCompra(g: GrupoCompra): { etapa: EtapaCompra; aprob: number } {
   if (g.anulada) return { etapa: "anulada", aprob };
   if (g.recepcion == null) return { etapa: "activa", aprob }; // de antes del script 104
   if (g.recepcion === "recibida") return { etapa: "recibida", aprob };
-  if (g.recepcion === "en_transito") return { etapa: "en_transito", aprob };
-  return { etapa: aprob >= 2 ? "aprobada" : "pendiente", aprob };
+  // Ticket 946: toda compra no recibida está «En tránsito» (las viejas «pendiente» también).
+  return { etapa: "en_transito", aprob };
 }
 
 const ETAPA: Record<EtapaCompra, { txt: string; cls: string; dot: string }> = {
@@ -148,7 +148,7 @@ function EstadoCompra({ g }: { g: GrupoCompra }) {
       {conFlujo && (
         <span
           className={`ml-1.5 rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${aprob >= 2 ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}
-          title="Aprobaciones de administradores: hacen falta dos"
+          title="Aprobaciones: 1ª supervisor, 2ª administrador"
         >
           {aprob}/2
         </span>
@@ -261,7 +261,7 @@ function VistaNutricion() {
   // Notas de crédito de compra imputadas, sumadas por numero_control. Se usan para
   // mostrar el saldo neto (total − NC) en la fila, así el descuento se ve acá mismo.
   const [ncMap, setNcMap] = useState<Map<string, number>>(new Map());
-  const { isAdmin } = useIsAdmin();
+  const { isAdmin, isSupervisor } = useIsAdmin();
 
   async function cargarNc() {
     try {
@@ -692,6 +692,7 @@ function VistaNutricion() {
           g={detalle}
           nc={detalle.tipo_pago === "credito" && !detalle.anulada ? (ncMap.get(detalle.numero_control) ?? 0) : 0}
           isAdmin={isAdmin}
+          isSupervisor={isSupervisor}
           onClose={() => setDetalle(null)}
           onNotaCredito={() => { setNcTarget(detalle); setDetalle(null); }}
           onPagar={() => { setPagarTarget(detalle); setDetalle(null); }}
@@ -773,21 +774,22 @@ interface CompraConsigRow {
  * Pagar, Anular), que antes ocupaban la última columna de cada fila.
  */
 function DetalleCompraModal({
-  g, nc, isAdmin, onClose, onNotaCredito, onPagar, onAnular, onFlujo,
+  g, nc, isAdmin, isSupervisor, onClose, onNotaCredito, onPagar, onAnular, onFlujo,
 }: {
   g: GrupoCompra;
   nc: number;
   isAdmin: boolean;
+  isSupervisor: boolean;
   onClose: () => void;
   onNotaCredito: () => void;
   onPagar: () => void;
   onAnular: () => void;
   /** Aprobar / En tránsito / Recibido. Devuelve el error para mostrar, o null. */
-  onFlujo: (accion: "aprobar" | "en_transito" | "recibido") => Promise<string | null>;
+  onFlujo: (accion: "recibido") => Promise<string | null>;
 }) {
   const [flujoOcupado, setFlujoOcupado] = useState(false);
   const [flujoError, setFlujoError] = useState<string | null>(null);
-  async function paso(accion: "aprobar" | "en_transito" | "recibido") {
+  async function paso(accion: "recibido") {
     setFlujoOcupado(true);
     setFlujoError(null);
     try {
@@ -801,9 +803,10 @@ function DetalleCompraModal({
   }
   const { etapa, aprob } = etapaCompra(g);
   const conFlujo = etapa !== "activa" && etapa !== "anulada";
-  const puedeAprobar = isAdmin && conFlujo && aprob < 2 && !g.yo_aprobe;
-  const puedeTransito = isAdmin && conFlujo && aprob >= 2 && etapa === "aprobada";
-  const puedeRecibir = isAdmin && conFlujo && aprob >= 2 && (etapa === "aprobada" || etapa === "en_transito");
+  // 1ª aprobación: supervisor (o administrador). 2ª: administrador distinto.
+  const puedeRecibir =
+    conFlujo && etapa === "en_transito" && !g.yo_aprobe &&
+    (aprob === 0 ? isAdmin || isSupervisor : isAdmin);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
@@ -862,8 +865,8 @@ function DetalleCompraModal({
               <p className="mb-3 text-[11px] font-semibold uppercase tracking-wide text-slate-500">Aprobación y recepción</p>
               <ol className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
                 {[
-                  { t: "Aprobación 1", v: g.aprobada_1_nombre },
-                  { t: "Aprobación 2", v: g.aprobada_2_nombre },
+                  { t: "1ª aprobación (supervisor)", v: g.aprobada_1_nombre },
+                  { t: "2ª aprobación (administrador)", v: g.aprobada_2_nombre },
                   { t: "En tránsito", v: g.en_transito_nombre },
                   { t: "Recibido", v: g.recibida_nombre },
                 ].map((p) => (
@@ -875,28 +878,16 @@ function DetalleCompraModal({
               </ol>
               {etapa !== "recibida" && (
                 <p className="mt-3 text-xs text-slate-500">
-                  {aprob < 2
-                    ? "Necesita la aprobación de dos administradores. La mercadería entra al stock recién al marcar «Recibido»."
-                    : "Aprobada. La mercadería entra al stock al marcar «Recibido»."}
+                  {aprob === 0
+                    ? "En tránsito. Un supervisor hace la primera aprobación con «Recibido» y después un administrador la segunda. El stock entra recién con la segunda."
+                    : "Primera aprobación hecha. Falta que un administrador (otra persona) marque «Recibido»: ahí entra al stock."}
                 </p>
               )}
               {flujoError && (
                 <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{flujoError}</p>
               )}
-              {(puedeAprobar || puedeTransito || puedeRecibir) && (
+              {puedeRecibir && (
                 <div className="mt-3 flex flex-wrap gap-2">
-                  {puedeAprobar && (
-                    <button type="button" disabled={flujoOcupado} onClick={() => void paso("aprobar")}
-                      className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50">
-                      Aprobar ({aprob + 1}/2)
-                    </button>
-                  )}
-                  {puedeTransito && (
-                    <button type="button" disabled={flujoOcupado} onClick={() => void paso("en_transito")}
-                      className="rounded-lg border border-violet-200 bg-white px-4 py-2 text-sm font-medium text-violet-700 hover:bg-violet-50 disabled:opacity-50">
-                      En tránsito
-                    </button>
-                  )}
                   {puedeRecibir && (
                     <button type="button" disabled={flujoOcupado} onClick={() => void paso("recibido")}
                       className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
@@ -905,8 +896,8 @@ function DetalleCompraModal({
                   )}
                 </div>
               )}
-              {isAdmin && g.yo_aprobe && aprob < 2 && (
-                <p className="mt-2 text-xs text-amber-800">Ya la aprobaste. Falta otro administrador.</p>
+              {g.yo_aprobe && aprob < 2 && etapa === "en_transito" && (
+                <p className="mt-2 text-xs text-amber-800">Ya hiciste tu aprobación. Falta la de un administrador distinto.</p>
               )}
             </div>
           )}

@@ -464,16 +464,8 @@ export async function POST(request: NextRequest) {
       // marque «Recibido». Si la carga un administrador, cuenta como la
       // primera aprobación.
       const conAprobacion = await comprasConAprobacion(schema);
-      let aprobacionInicial: { por: string | null; nombre: string | null } | null = null;
-      if (conAprobacion) {
-        const ctxRol = await getTenantSupabaseFromAuthWithRol(request);
-        if (ctxRol && isAdmin(ctxRol.auth)) {
-          aprobacionInicial = {
-            por: ctxRol.auth.usuarioCatalogId ?? null,
-            nombre: ctxRol.auth.nombre?.trim() || ctxRol.auth.user?.email || "Administrador",
-          };
-        }
-      }
+      // Ticket 946: se carga «En tránsito» y quien la carga NO cuenta como aprobación.
+      const aprobacionInicial: { por: string | null; nombre: string | null } | null = null;
       const out = await insertComprasConImpacto(
         schema, empresaId, exigirSucursal(ctx.auth.sucursal_id), header, items,
         { diferirStock: conAprobacion, aprobacionInicial }
@@ -523,8 +515,8 @@ export async function POST(request: NextRequest) {
       }
 
       const avisoAprobacion = conAprobacion
-        ? `Compra ${out.numero_control} guardada y pendiente de aprobación (${aprobacionInicial ? "1/2" : "0/2"}). ` +
-          "La mercadería entra al stock cuando dos administradores la aprueben y se marque «Recibido»."
+        ? `Compra ${out.numero_control} guardada «En tránsito». ` +
+          "La mercadería entra al stock cuando un supervisor y un administrador la marquen «Recibido»."
         : null;
       const warning =
         [avisoAprobacion, out.movimiento_warning, ...loteWarnings].filter(Boolean).join(" · ") || null;

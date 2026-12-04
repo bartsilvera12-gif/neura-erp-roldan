@@ -8,8 +8,9 @@ import { useEffect, useState } from "react";
  * `descuentoMaximo` (punto 2.3): null = sin tope. Es para avisar en pantalla;
  * el límite de verdad lo aplica el servidor al crear la venta.
  */
-export function useIsAdmin(): { isAdmin: boolean; loaded: boolean; descuentoMaximo: number | null } {
+export function useIsAdmin(): { isAdmin: boolean; isSupervisor: boolean; loaded: boolean; descuentoMaximo: number | null } {
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isSupervisor, setIsSupervisor] = useState(false);
   const [descuentoMaximo, setDescuentoMaximo] = useState<number | null>(null);
   const [loaded, setLoaded] = useState(false);
   useEffect(() => {
@@ -19,6 +20,7 @@ export function useIsAdmin(): { isAdmin: boolean; loaded: boolean; descuentoMaxi
       .then((j) => {
         if (cancel) return;
         setIsAdmin(j?.success && j.data?.isAdmin === true);
+        setIsSupervisor(j?.success && j.data?.isSupervisor === true);
         const d = j?.data?.descuentoMaximo;
         setDescuentoMaximo(typeof d === "number" && Number.isFinite(d) ? d : null);
         setLoaded(true);
@@ -26,5 +28,5 @@ export function useIsAdmin(): { isAdmin: boolean; loaded: boolean; descuentoMaxi
       .catch(() => { if (!cancel) setLoaded(true); });
     return () => { cancel = true; };
   }, []);
-  return { isAdmin, loaded, descuentoMaximo };
+  return { isAdmin, isSupervisor, loaded, descuentoMaximo };
 }

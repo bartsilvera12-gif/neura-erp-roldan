@@ -331,7 +331,8 @@ export async function insertComprasConImpacto(
            comprobante_url, comprobante_storage_path, comprobante_nombre, comprobante_mime_type,
            created_by, usuario_nombre, sucursal_id, numero_factura${diferir ? `,
            stock_aplicado, recepcion, ubicacion_destino_id, precio_venta_usd,
-           aprobada_1_por, aprobada_1_nombre, aprobada_1_at` : ""}
+           aprobada_1_por, aprobada_1_nombre, aprobada_1_at,
+           en_transito_nombre, en_transito_at` : ""}
          ) VALUES (
            $1::uuid, $2::uuid, $3, $4::uuid, $5,
            $6::numeric, $7, $8::numeric, $9::numeric, $10::numeric,
@@ -340,8 +341,9 @@ export async function insertComprasConImpacto(
            $21::date, $22,
            $23, $24, $25, $26,
            $27::uuid, $28, $29::uuid, $30${diferir ? `,
-           false, 'pendiente', $31::uuid, $32::numeric,
-           $33::uuid, $34, CASE WHEN $34::text IS NULL THEN NULL ELSE now() END` : ""}
+           false, 'en_transito', $31::uuid, $32::numeric,
+           $33::uuid, $34, CASE WHEN $34::text IS NULL THEN NULL ELSE now() END,
+           $35, now()` : ""}
          )
          RETURNING ${COLS}`,
         [
@@ -357,7 +359,7 @@ export async function insertComprasConImpacto(
           header.created_by, header.usuario_nombre, sucursalId,
           header.numero_factura ?? null,
           ...(diferir
-            ? [ubicacionId, it.precio_venta_usd ?? null, aprob?.por ?? null, aprob ? (aprob.nombre ?? "Administrador") : null]
+            ? [ubicacionId, it.precio_venta_usd ?? null, aprob?.por ?? null, aprob ? (aprob.nombre ?? "Administrador") : null, header.usuario_nombre ?? null]
             : []),
         ]
       );
@@ -492,13 +494,12 @@ async function aplicarImpactoLinea(
   return sinDeposito;
 }
 
-export type AccionFlujoCompra = "aprobar" | "en_transito" | "recibido";
+export type AccionFlujoCompra = "recibido";
 
 /**
- * Aprobación y recepción de una compra (pedido del cliente, como las órdenes
- * de compra): dos administradores distintos la aprueban (quien la carga, si es
- * administrador, cuenta como el primero); después un administrador la marca
- * «En tránsito» y «Recibido». Recién con «Recibido» entra al stock.
+ * Recepción de una compra (ticket 946): se carga directamente «En tránsito».
+ * Con «Recibido» un supervisor hace la primera aprobación y otro usuario
+ * administrador la segunda; recién ahí entra al stock.
  *
  * Todo en una transacción con las filas bloqueadas: dos clics a la vez no
  * pueden sumar el stock dos veces.
@@ -508,7 +509,7 @@ export async function avanzarFlujoCompra(
   empresaId: string,
   numero: string,
   accion: AccionFlujoCompra,
-  quien: { id: string | null; nombre: string; sucursal_id: string | null }
+  quien: { id: string | null; nombre: string; sucursal_id: string | null; esAdmin: boolean; esSupervisor: boolean }
 ): Promise<{ mensaje: string; warning: string | null }> {
   const schema = assertAllowedChatDataSchema(schemaRaw);
   const tC = quoteSchemaTable(schema, "compras");
@@ -533,29 +534,34 @@ export async function avanzarFlujoCompra(
     let mensaje = "";
     let warning: string | null = null;
 
-    if (accion === "aprobar") {
-      if (aprobaciones >= 2) throw new ErrorFlujo("La compra ya tiene las dos aprobaciones.");
-      if (quien.id && h.aprobada_1_por && h.aprobada_1_por === quien.id) {
-        throw new ErrorFlujo("Ya la aprobaste. Falta la aprobación de otro administrador.");
+    if (h.recepcion === "recibida") throw new ErrorFlujo("La compra ya fue recibida.");
+
+    // Primera aprobación («Recibido» del supervisor): la compra sigue en tránsito
+    // y el stock no se toca. Segunda («Recibido» del administrador, otra persona):
+    // recién ahí entra al stock.
+    if (accion === "recibido" && aprobaciones === 0) {
+      if (!quien.esAdmin && !quien.esSupervisor) {
+        throw new ErrorFlujo("La primera aprobación la hace un supervisor.", 403);
       }
-      const n = h.aprobada_1_nombre ? 2 : 1;
       await client.query(
-        `UPDATE ${tC} SET aprobada_${n}_por = $3::uuid, aprobada_${n}_nombre = $4, aprobada_${n}_at = now(), updated_at = now()
+        `UPDATE ${tC} SET aprobada_1_por = $3::uuid, aprobada_1_nombre = $4, aprobada_1_at = now(), updated_at = now()
           WHERE empresa_id = $1::uuid AND numero_control = $2`,
         [empresaId, numero, quien.id, quien.nombre]
       );
-      mensaje = n === 2 ? `${numero} aprobada (2/2). Ya se puede marcar En tránsito o Recibido.` : `${numero}: aprobación 1/2. Falta otro administrador.`;
+      mensaje = `${numero}: primera aprobación (1/2). Falta la aprobación de un administrador.`;
     } else {
-      if (aprobaciones < 2) throw new ErrorFlujo("Faltan aprobaciones: la compra necesita dos administradores antes de recibirse.");
-      if (h.recepcion === "recibida") throw new ErrorFlujo("La compra ya fue recibida.");
-      if (accion === "en_transito") {
+      if (!quien.esAdmin) throw new ErrorFlujo("La segunda aprobación la hace un administrador.", 403);
+      if (quien.id && h.aprobada_1_por && h.aprobada_1_por === quien.id) {
+        throw new ErrorFlujo("Ya hiciste la primera aprobación. La segunda la tiene que hacer otra persona.");
+      }
+      if (aprobaciones < 2) {
         await client.query(
-          `UPDATE ${tC} SET recepcion = 'en_transito', en_transito_nombre = $3, en_transito_at = now(), updated_at = now()
+          `UPDATE ${tC} SET aprobada_2_por = $3::uuid, aprobada_2_nombre = $4, aprobada_2_at = now(), updated_at = now()
             WHERE empresa_id = $1::uuid AND numero_control = $2`,
-          [empresaId, numero, quien.nombre]
+          [empresaId, numero, quien.id, quien.nombre]
         );
-        mensaje = `${numero} en tránsito.`;
-      } else {
+      }
+      {
         // «Recibido»: recién acá entra al stock.
         const sinDeposito: string[] = [];
         if (h.stock_aplicado === false) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { isAdmin } from "@/lib/middleware/auth";
+import { isErpRolSupervisor } from "@/lib/usuarios/erp-rol-normalize";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
@@ -14,13 +15,10 @@ import {
 /**
  * POST /api/compras/[numero_control]/flujo  { accion: "aprobar" | "en_transito" | "recibido" }
  *
- * Aprobación y recepción de una compra (script 104, pedido del cliente):
- * dos administradores distintos la aprueban y después un administrador la
- * marca «En tránsito» y «Recibido». Recién con «Recibido» entra al stock.
- *
- * Todo esto es solo de administradores (pedido del cliente).
+ * La compra se carga «En tránsito». «Recibido» = primera aprobación (supervisor)
+ * y segunda aprobación (administrador distinto). Recién con la segunda entra al stock.
  */
-const ACCIONES: readonly AccionFlujoCompra[] = ["aprobar", "en_transito", "recibido"];
+const ACCIONES: readonly AccionFlujoCompra[] = ["recibido"];
 
 export async function POST(
   request: NextRequest,
@@ -29,9 +27,11 @@ export async function POST(
   try {
     const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
-    if (!isAdmin(ctx.auth)) {
+    const esAdmin = isAdmin(ctx.auth);
+    const esSupervisor = isErpRolSupervisor(ctx.auth.rol);
+    if (!esAdmin && !esSupervisor) {
       return NextResponse.json(
-        errorResponse("Aprobar y recibir compras lo hace un administrador."),
+        errorResponse("Recibir compras lo hace un supervisor (1ª aprobación) o un administrador (2ª)."),
         { status: 403 }
       );
     }
@@ -58,6 +58,8 @@ export async function POST(
       id: ctx.auth.usuarioCatalogId ?? null,
       nombre: ctx.auth.nombre?.trim() || ctx.auth.user?.email || "Administrador",
       sucursal_id: ctx.auth.sucursal_id ?? null,
+      esAdmin,
+      esSupervisor,
     });
     return NextResponse.json(successResponse(out));
   } catch (err) {
