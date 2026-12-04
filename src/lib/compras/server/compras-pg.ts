@@ -318,6 +318,26 @@ export async function insertComprasConImpacto(
   const warnings: string[] = [];
   try {
     await client.query("BEGIN");
+    // Control de factura repetida dentro de la transacción (evita carreras entre
+    // dos usuarios): se bloquea por proveedor+empresa y se compara la clave normalizada.
+    if (header.proveedor_id && header.numero_factura && header.numero_factura.replace(/\D+/g, "")) {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`compra-factura:${empresaId}:${header.proveedor_id}`]);
+      const { rows: dup } = await client.query(
+        `WITH k AS (
+           SELECT CASE WHEN $3::text ~ '^[0-9]+-[0-9]+-[0-9]+$'
+                       THEN split_part($3,'-',1)::numeric::text || '-' || split_part($3,'-',2)::numeric::text || '-' || split_part($3,'-',3)::numeric::text
+                       ELSE ltrim(regexp_replace($3,'[^0-9]','','g'),'0') END AS clave)
+         SELECT 1 FROM ${tC} c, k
+          WHERE c.empresa_id = $1::uuid AND c.proveedor_id = $2::uuid
+            AND COALESCE(c.estado,'') <> 'anulada' AND c.numero_factura IS NOT NULL
+            AND CASE WHEN c.numero_factura ~ '^[0-9]+-[0-9]+-[0-9]+$'
+                     THEN split_part(c.numero_factura,'-',1)::numeric::text || '-' || split_part(c.numero_factura,'-',2)::numeric::text || '-' || split_part(c.numero_factura,'-',3)::numeric::text
+                     ELSE ltrim(regexp_replace(c.numero_factura,'[^0-9]','','g'),'0') END = k.clave
+          LIMIT 1`,
+        [empresaId, header.proveedor_id, header.numero_factura]
+      );
+      if (dup.length > 0) throw new Error("Esta factura ya fue registrada para este proveedor");
+    }
     const numero = await nextNumeroControl(client, schema, empresaId, sucursalId);
 
     for (const it of items) {

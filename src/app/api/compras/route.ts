@@ -42,7 +42,14 @@ async function facturaDuplicada(
   numeroFactura: string,
   excluirNumeroControl?: string
 ): Promise<string | null> {
-  const digitos = numeroFactura.replace(/\D+/g, "");
+  // Clave: si viene EEE-CCC-FFFFFF se compara cada tramo como número (001-003-0000254
+  // == 1-3-254); si no, solo los dígitos sin ceros a la izquierda.
+  const clave = (v: string): string => {
+    const t = String(v ?? "").trim();
+    if (/^\d+-\d+-\d+$/.test(t)) return t.split("-").map((p) => String(parseInt(p, 10))).join("-");
+    return t.replace(/\D+/g, "").replace(/^0+/, "");
+  };
+  const digitos = clave(numeroFactura);
   if (!digitos) return null;
   const { data, error } = await ctx.supabase
     .from("compras")
@@ -54,8 +61,8 @@ async function facturaDuplicada(
   for (const r of (data ?? []) as { numero_control: string; numero_factura: string | null; estado: string | null }[]) {
     if (r.estado === "anulada") continue;
     if (excluirNumeroControl && r.numero_control === excluirNumeroControl) continue;
-    if (String(r.numero_factura ?? "").replace(/\D+/g, "") === digitos) {
-      return `Ya existe una compra de este proveedor con la factura ${numeroFactura} (${r.numero_control}).`;
+    if (clave(String(r.numero_factura ?? "")) === digitos) {
+      return "Esta factura ya fue registrada para este proveedor";
     }
   }
   return null;
@@ -593,6 +600,9 @@ export async function POST(request: NextRequest) {
       const code = (e as { code?: string })?.code;
       const detail = (e as { detail?: string })?.detail;
       console.error("[/api/compras POST]", { schema, empresaId, msg, code, detail });
+      if (msg === "Esta factura ya fue registrada para este proveedor") {
+        return NextResponse.json(errorResponse(msg), { status: 409 });
+      }
       if (code === "23503") {
         return NextResponse.json(
           errorResponse("Proveedor o producto inválido. Verificá los datos seleccionados."),
