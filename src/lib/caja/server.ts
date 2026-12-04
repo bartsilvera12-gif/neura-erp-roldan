@@ -841,14 +841,12 @@ export async function getCierreRecuperable(
   sb: AppSupabaseClient,
   empresaId: string,
   sucursalId: string | null,
-  numeroCaja: number,
   cierreId?: string
 ): Promise<{ id: string; fecha_cierre: string | null; monto: number; arqueo: ArqueoItem[] } | null> {
   let q = sb
     .from("cajas")
     .select("id, fecha_cierre, monto_cierre_contado, arqueo_cierre_json")
     .eq("empresa_id", empresaId)
-    .eq("numero_caja", numeroCaja)
     .eq("estado", "cerrada");
   if (sucursalId) q = q.eq("sucursal_id", sucursalId);
   if (cierreId) q = q.eq("id", cierreId);
@@ -953,21 +951,18 @@ export async function abrirCaja(
   }
   // Números activos acotados a la sucursal: cada sucursal puede tener su Caja 1.
   const activos = await numerosActivos(sb, params.empresaId, sucursalId);
-  let numero = params.numeroCaja ?? null;
-  if (numero != null) {
-    if (activos.includes(numero)) {
-      throw new Error(`La Caja ${numero} ya está activa. Cerrala antes de reabrir ese número.`);
-    }
-  } else {
-    numero = 1;
-    while (activos.includes(numero)) numero++;
+  // Una única caja por sucursal: siempre es la Caja 1 y no puede haber otra
+  // abierta o en cierre en la misma sucursal. (El historial con Caja 2 se conserva.)
+  if (activos.length > 0) {
+    throw new Error("Ya hay una caja activa en esta sucursal. Cerrala antes de abrir otra.");
   }
+  const numero = 1;
 
   // Recuperar el cierre anterior: el conteo sale del cierre guardado (no de lo
   // que mande el cliente) y cada cierre se puede recuperar una sola vez.
   let arqueoFinal = params.arqueoApertura ?? null;
   if (params.recuperarDeCajaId) {
-    const rec = await getCierreRecuperable(sb, params.empresaId, sucursalId, numero, params.recuperarDeCajaId);
+    const rec = await getCierreRecuperable(sb, params.empresaId, sucursalId, params.recuperarDeCajaId);
     if (!rec) {
       throw new Error(
         "No se puede recuperar ese cierre: ya se usó en otra apertura o no corresponde a esta caja."

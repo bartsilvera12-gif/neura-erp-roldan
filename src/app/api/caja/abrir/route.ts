@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(successResponse({ caja }));
   } catch (err) {
     const msg = err instanceof Error ? err.message : "No se pudo abrir la caja.";
-    const status = /ya está activa|Ya tenés abierta|Hoy ya se abrió/i.test(msg) ? 409 : 500;
+    const status = /ya está activa|Ya hay una caja activa|Ya tenés abierta|Hoy ya se abrió/i.test(msg) ? 409 : 500;
     return NextResponse.json(errorResponse(msg), { status });
   }
 }

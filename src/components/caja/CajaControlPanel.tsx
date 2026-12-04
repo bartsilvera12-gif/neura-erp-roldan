@@ -868,7 +868,7 @@ function ModalAbrir({
   }, [esAdmin]);
   const [cant, setCant] = useState<ArqueoCantidades>(arqueoVacio());
   const [obs, setObs] = useState("");
-  const [numero, setNumero] = useState(numeroSugerido);
+  const numero = numeroSugerido;
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(error);
   const totalArq = totalArqueo(cant);
@@ -879,7 +879,7 @@ function ModalAbrir({
     setRecuperando(true);
     setErr(null);
     try {
-      const r = await fetch(`/api/caja/ultimo-cierre?numero_caja=${numero}`, {
+      const r = await fetch(`/api/caja/ultimo-cierre`, {
         credentials: "include",
         cache: "no-store",
       });
@@ -887,7 +887,7 @@ function ModalAbrir({
       if (!r.ok || !j?.success) throw new Error(j?.error ?? `Error ${r.status}`);
       const cierre = j.data?.cierre as { id: string; fecha_cierre: string | null; arqueo: ArqueoItem[] } | null;
       if (!cierre) {
-        setErr(`No hay un cierre anterior disponible para la Caja ${numero} (no existe o ya se recuperó).`);
+        setErr(`No hay un cierre anterior disponible en esta sucursal (no existe o ya se recuperó).`);
         return;
       }
       const m = arqueoVacio();
@@ -901,8 +901,8 @@ function ModalAbrir({
     }
   }
   async function submit() {
-    if (numerosOcupados.includes(numero)) {
-      setErr(`La Caja ${numero} ya está activa. Elegí otro número.`);
+    if (numerosOcupados.length > 0) {
+      setErr("Ya hay una caja activa en esta sucursal. Cerrala antes de abrir otra.");
       return;
     }
     const arqueo: ArqueoItem[] = cantidadesAArqueo(cant);
@@ -916,42 +916,14 @@ function ModalAbrir({
       setBusy(false);
     }
   }
-  // Opciones de caja: Caja 1 y Caja 2, deshabilitando las ya activas.
-  const opciones = [1, 2];
   return (
     <ModalBase
       title="Abrir caja"
-      subtitle="Elegí el número de caja y cargá el efectivo inicial del turno."
+      subtitle="Se abre la caja de tu sucursal. Cargá el efectivo inicial del turno."
       onClose={busy ? () => {} : onClose}
       maxWidthClass="max-w-2xl"
     >
       <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-        <div>
-          <label className="block text-xs font-semibold text-slate-600 mb-1.5 uppercase tracking-wide">
-            Número de caja
-          </label>
-          <div className="flex flex-wrap gap-2">
-            {opciones.map((n) => {
-              const ocupada = numerosOcupados.includes(n);
-              const sel = numero === n;
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  disabled={ocupada || recuperado != null}
-                  onClick={() => setNumero(n)}
-                  className={`rounded-lg border-2 px-3 py-1.5 text-sm font-bold transition-colors ${
-                    ocupada ? "border-slate-100 bg-slate-50 text-slate-300 cursor-not-allowed"
-                    : sel ? "border-[#4FAEB2] bg-[#4FAEB2] text-white"
-                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
-                  }`}
-                >
-                  Caja {n}
-                </button>
-              );
-            })}
-          </div>
-        </div>
 
         {/* Se cuenta billete por billete y no se puede escribir el total de
             una. Un total escrito de memoria es justamente donde se cuela el

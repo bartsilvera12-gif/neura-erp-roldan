@@ -9,15 +9,10 @@ export async function GET(request: NextRequest) {
   try {
     const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
-    const n = Number(request.nextUrl.searchParams.get("numero_caja"));
-    if (!Number.isFinite(n) || n < 1) {
-      return NextResponse.json(errorResponse("Número de caja inválido."), { status: 400 });
-    }
     const cierre = await getCierreRecuperable(
       ctx.supabase,
       ctx.auth.empresa_id,
-      ctx.auth.sucursal_id ?? null,
-      Math.floor(n)
+      ctx.auth.sucursal_id ?? null
     );
     return NextResponse.json(successResponse({ cierre }));
   } catch (err) {
