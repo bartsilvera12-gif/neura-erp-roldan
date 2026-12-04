@@ -87,7 +87,10 @@ function filtrarHijosPorFacultad(item: MenuItem, esAdmin: boolean, facultades: r
   if (esAdmin || !item.children?.some((c) => c.facultad || c.imprimible)) return item;
   // «Inventario: solo imprimir» (sin «Modificar inventario»): quedan solo las
   // entradas marcadas `imprimible`.
+  // Solo aplica al módulo que tiene entradas `imprimible` (Inventario): en
+  // otros (Caja) escondía «Historial de cajas» aunque el perfil lo habilitara.
   const soloImprimir =
+    item.children.some((c) => c.imprimible) &&
     facultades.includes("solo_imprimir_inventario") && !facultades.includes("modificar_inventario");
   return {
     ...item,
