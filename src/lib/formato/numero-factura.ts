@@ -5,6 +5,13 @@
  * Trunca al máximo de 13 dígitos.
  */
 export function formatearNumeroFactura(raw: string): string {
+  // Si la persona escribe los guiones ("1-1-123"), se respetan como separadores
+  // de los tres tramos para que después se completen con ceros.
+  if ((raw ?? "").includes("-")) {
+    const tramos = String(raw).split("-").slice(0, 3).map((p) => p.replace(/\D+/g, ""));
+    const max = [3, 3, 7];
+    return tramos.map((p, i) => p.slice(0, max[i])).join("-");
+  }
   const digits = (raw ?? "").replace(/\D+/g, "").slice(0, 13);
   if (digits.length <= 3) return digits;
   if (digits.length <= 6) return `${digits.slice(0, 3)}-${digits.slice(3)}`;
