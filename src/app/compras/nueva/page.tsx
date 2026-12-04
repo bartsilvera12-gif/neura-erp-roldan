@@ -1221,11 +1221,11 @@ export default function NuevaCompraPage() {
                           <>
                             <td className="py-2 px-3 text-right">
                               <input type="number" min="0" step="any" value={editCant} onChange={(e) => setEditCant(e.target.value)}
-                                aria-label="Cantidad" className="w-20 rounded border border-slate-300 px-2 py-1 text-right text-sm" />
+                                aria-label="Cantidad de la línea" className="w-20 rounded border border-slate-300 px-2 py-1 text-right text-sm" />
                             </td>
                             <td className="py-2 px-3 text-right">
                               <input type="number" min="0" step="any" value={editCosto} onChange={(e) => setEditCosto(e.target.value)}
-                                aria-label="Costo unitario" className="w-28 rounded border border-slate-300 px-2 py-1 text-right text-sm" />
+                                aria-label="Costo unitario de la línea" className="w-28 rounded border border-slate-300 px-2 py-1 text-right text-sm" />
                             </td>
                           </>
                         ) : (
