@@ -5,6 +5,7 @@ import { API_ERRORS } from "@/lib/api/errors";
 import { isAdmin } from "@/lib/middleware/auth";
 import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { getReporteCajas } from "@/lib/caja/server";
+import { desdeDiasHabiles } from "@/lib/caja/ventana-cierres";
 import { boundsDeRangoYmd, hoyAsuncionYmd, sumarDiasYmd } from "@/lib/fechas/asuncion-bounds";
 
 /**
@@ -13,13 +14,12 @@ import { boundsDeRangoYmd, hoyAsuncionYmd, sumarDiasYmd } from "@/lib/fechas/asu
  * Es lo que usa Caja → Historial de cajas. Lo puede pedir el administrador o
  * quien tenga la casilla «Ver cajas cerradas» en su perfil. No modifica nada.
  *
- * Ventana: 7 días corridos para los perfiles con la casilla (cubre más de 3
- * días hábiles aunque haya fin de semana o feriado en el medio). El
- * administrador puede pedir hasta 62 días con `dias`.
+ * Ventana: los últimos 3 días hábiles (lunes a viernes) para los perfiles con
+ * la casilla. El administrador puede pedir hasta 62 días con `dias`.
  */
 export const dynamic = "force-dynamic";
 
-const DIAS_PERFIL = 7;
+const DIAS_HABILES_PERFIL = 3;
 const DIAS_ADMIN_MAX = 62;
 
 export async function GET(request: NextRequest) {
@@ -35,12 +35,15 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const pedido = Number(new URL(request.url).searchParams.get("dias"));
-    const tope = admin ? DIAS_ADMIN_MAX : DIAS_PERFIL;
-    const dias = Number.isFinite(pedido) && pedido >= 1 ? Math.min(Math.floor(pedido), tope) : DIAS_PERFIL;
-
     const hasta = hoyAsuncionYmd();
-    const desde = sumarDiasYmd(hasta, -(dias - 1));
+    const pedido = Number(new URL(request.url).searchParams.get("dias"));
+    // Perfiles con la casilla: últimos 3 días hábiles. Administrador: eso por
+    // defecto, o hasta 62 días corridos si lo pide con `dias`.
+    let desde = desdeDiasHabiles(hasta, DIAS_HABILES_PERFIL);
+    if (admin && Number.isFinite(pedido) && pedido >= 1) {
+      desde = sumarDiasYmd(hasta, -(Math.min(Math.floor(pedido), DIAS_ADMIN_MAX) - 1));
+    }
+    const dias = Math.round((Date.parse(hasta) - Date.parse(desde)) / 86400000) + 1;
     const { start, end } = boundsDeRangoYmd(desde, hasta);
 
     const data = await getReporteCajas(

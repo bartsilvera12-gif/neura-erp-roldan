@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
+import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
+import { isAdmin } from "@/lib/middleware/auth";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
+import { hoyAsuncionYmd } from "@/lib/fechas/asuncion-bounds";
+import { desdeDiasHabiles } from "@/lib/caja/ventana-cierres";
 import { errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
@@ -72,7 +76,7 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const ctx = await getTenantSupabaseFromAuth(request);
+    const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const empresaId = ctx.auth.empresa_id;
     const sucursalId = exigirSucursal(ctx.auth.sucursal_id);
@@ -85,6 +89,24 @@ export async function GET(
 
     const c = resumen.caja;
     const cerrada = c.estado === "cerrada";
+
+    // Cierres de días anteriores: solo administrador o perfil con «Ver cajas
+    // cerradas», y dentro de los últimos 3 días hábiles (el administrador, sin
+    // tope). El cierre del mismo día lo puede imprimir quien acaba de cerrar.
+    if (cerrada && c.fecha_cierre) {
+      const hoy = hoyAsuncionYmd();
+      const diaCierre = hoyAsuncionYmd(new Date(c.fecha_cierre));
+      if (diaCierre < hoy) {
+        const admin = isAdmin(ctx.auth);
+        const autorizado = admin || (await tieneFacultad(ctx.supabase, ctx.auth, "ver_cajas_cerradas"));
+        if (!autorizado) {
+          return new NextResponse("Tu perfil no tiene la casilla «Ver cajas cerradas».", { status: 403 });
+        }
+        if (!admin && diaCierre < desdeDiasHabiles(hoy, 3)) {
+          return new NextResponse("Solo se pueden consultar los cierres de los últimos 3 días hábiles.", { status: 403 });
+        }
+      }
+    }
     /**
      * Con la caja abierta no hay conteo de cierre. El de apertura NO sirve de
      * reemplazo: es lo que había al empezar el turno, y ponerlo donde va el
