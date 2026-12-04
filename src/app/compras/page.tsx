@@ -13,6 +13,7 @@ import PagarCompraModal from "./PagarCompraModal";
 import { useModoPersistido } from "@/components/ui/ToggleNutricionConsig";
 import { apiFetch } from "@/lib/api/fetch-with-supabase-session";
 import { useIsAdmin } from "@/lib/auth/use-is-admin";
+import { useRolErp } from "@/lib/auth/use-rol-erp";
 import OrdenesEnCompras from "@/components/compras/OrdenesEnCompras";
 import type { Compra, TipoPago, Moneda } from "@/lib/compras/types";
 import NotaCreditoCompraModal from "@/components/compras/NotaCreditoCompraModal";
@@ -787,6 +788,8 @@ function DetalleCompraModal({
   /** Aprobar / En tránsito / Recibido. Devuelve el error para mostrar, o null. */
   onFlujo: (accion: "recibido") => Promise<string | null>;
 }) {
+  const { facultades } = useRolErp();
+  const puedeAprobarCompras = facultades.includes("aprobar_compras");
   const [flujoOcupado, setFlujoOcupado] = useState(false);
   const [flujoError, setFlujoError] = useState<string | null>(null);
   async function paso(accion: "recibido") {
@@ -806,7 +809,7 @@ function DetalleCompraModal({
   // 1ª aprobación: supervisor (o administrador). 2ª: administrador distinto.
   const puedeRecibir =
     conFlujo && etapa === "en_transito" && !g.yo_aprobe &&
-    (isAdmin || isSupervisor);
+    (isAdmin || isSupervisor || puedeAprobarCompras);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };

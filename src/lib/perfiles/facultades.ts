@@ -35,7 +35,8 @@ export type Facultad =
   | "solo_imprimir_inventario"
   | "ver_historial_productos"
   | "ver_cajas_cerradas"
-  | "ver_anticipos";
+  | "ver_anticipos"
+  | "aprobar_compras";
 
 export interface FacultadInfo {
   clave: Facultad;
@@ -207,6 +208,16 @@ export const FACULTADES: readonly FacultadInfo[] = [
       "anticipos. El administrador siempre lo ve.",
     grupo: "Caja y ventas",
   },
+  {
+    clave: "aprobar_compras",
+    label: "Aprobar la recepción de compras",
+    descripcion:
+      "Compras → Detalle de compra → botón «Recibido»: hacer la primera o la " +
+      "segunda aprobación. Cada persona aprueba una sola vez la misma compra; " +
+      "el stock entra recién con la segunda aprobación. El administrador " +
+      "siempre puede.",
+    grupo: "Inventario",
+  },
 ] as const;
 
 const CLAVES = new Set<string>(FACULTADES.map((f) => f.clave));
@@ -240,6 +251,6 @@ export function facultadesDeNivel(nivel: "administrador" | "supervisor" | "usuar
   // «Modificar inventario» NO va por nivel (pedido del cliente): quien no
   // tiene la casilla en su perfil ve e imprime, no modifica. El supervisor
   // sigue pudiendo crear transferencias como antes de la casilla.
-  if (nivel === "supervisor") return ["anular_venta", "autorizar_devolucion", "reabrir_caja", "crear_transferencias", "ver_historial_productos"];
+  if (nivel === "supervisor") return ["anular_venta", "autorizar_devolucion", "reabrir_caja", "crear_transferencias", "ver_historial_productos", "aprobar_compras"];
   return [];
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getTenantSupabaseFromAuthWithRol } from "@/lib/supabase/tenant-api";
 import { isAdmin } from "@/lib/middleware/auth";
 import { isErpRolSupervisor } from "@/lib/usuarios/erp-rol-normalize";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { API_ERRORS } from "@/lib/api/errors";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
@@ -28,7 +29,9 @@ export async function POST(
     const ctx = await getTenantSupabaseFromAuthWithRol(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     const esAdmin = isAdmin(ctx.auth);
-    const esSupervisor = isErpRolSupervisor(ctx.auth.rol);
+    // Supervisor por rol o por perfil con la casilla «Aprobar la recepción de compras».
+    const esSupervisor =
+      isErpRolSupervisor(ctx.auth.rol) || (await tieneFacultad(ctx.supabase, ctx.auth, "aprobar_compras"));
     if (!esAdmin && !esSupervisor) {
       return NextResponse.json(
         errorResponse("Recibir compras lo hace un supervisor o un administrador."),
