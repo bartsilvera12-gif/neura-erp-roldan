@@ -119,6 +119,7 @@ function AuthGuardInner({ children }: { children: React.ReactNode }) {
       // externo y las órdenes de venta). Si la lectura falla queda vacío y
       // rige la veda del nivel, que es lo de siempre.
       let facultades: string[] = [];
+      let perfil: string | null = null;
       // Si la lectura falla no se recorta: la API de cada reporte igual controla.
       let reportes: string[] | "todos" = "todos";
       if (!superAdmin) {
@@ -136,6 +137,7 @@ function AuthGuardInner({ children }: { children: React.ReactNode }) {
             if (j?.success && Array.isArray(j.data?.facultades)) {
               facultades = j.data.facultades.filter((f: unknown): f is string => typeof f === "string");
             }
+            if (j?.success && typeof j.data?.perfil === "string") perfil = j.data.perfil;
             if (j?.success) {
               const rp = j.data?.reportes;
               if (rp === "todos") reportes = "todos";
@@ -150,7 +152,7 @@ function AuthGuardInner({ children }: { children: React.ReactNode }) {
 
       setAccess({
         superAdmin,
-        slugs: superAdmin ? new Set(slugs) : slugsEfectivosPorRol(new Set(slugs), rolErp, facultades),
+        slugs: superAdmin ? new Set(slugs) : slugsEfectivosPorRol(new Set(slugs), rolErp, facultades, perfil),
         inactiveSlugs: new Set(inactiveSlugs),
         strict,
         reportes,

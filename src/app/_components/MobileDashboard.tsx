@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { canAccessSidebarSlug } from "@/lib/modulos/route-slug-map";
 import { getModuleAccessCached, peekModuleAccessCache } from "@/lib/modulos/module-access-cache";
-import { MessagesSquare, AlertTriangle, Boxes, Calendar, Check, ChevronRight, Home as HomeIcon, Package, Plus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-react";
+import { useRolErp } from "@/lib/auth/use-rol-erp";
+import { esAdminErp, puedeVerSidebarSlugPorRol } from "@/lib/roles/erp-role-access";
+import { FileText, MessagesSquare, AlertTriangle, Boxes, Calendar, Check, ChevronRight, Home as HomeIcon, Package, Plus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-react";
 import {
   esFacturaAnulada,
   esFacturaCorregidaNc,
@@ -173,6 +175,20 @@ export default function MobileDashboard({
       acceso.superAdmin === true,
       new Set(acceso.inactiveSlugs ?? []),
     );
+
+  // Accesos rápidos: solo los módulos autorizados para esta persona (módulos
+  // asignados + techo del rol/perfil, ej. el vendedor no ve Compras).
+  const { rol: rolErp, perfil: perfilErp, facultades: facultadesErp } = useRolErp();
+  const puede = (slug: string): boolean => {
+    if (!acceso) return false;
+    if (!canAccessSidebarSlug(slug, new Set(acceso.slugs ?? []), acceso.superAdmin === true, new Set(acceso.inactiveSlugs ?? []))) {
+      return false;
+    }
+    return acceso.superAdmin === true || puedeVerSidebarSlugPorRol(slug, rolErp, facultadesErp, perfilErp);
+  };
+  const esAdminOSuper = acceso?.superAdmin === true || esAdminErp(rolErp);
+  const verCostos = esAdminOSuper || facultadesErp.includes("ver_costos");
+  const modificaInventario = esAdminOSuper || facultadesErp.includes("modificar_inventario");
 
   // ── Cálculos memoizados ──────────────────────────────────────────────────
   const ncPorFactura = useMemo(
@@ -457,10 +473,11 @@ export default function MobileDashboard({
           Acciones rápidas
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <QuickAction href="/ventas/nueva" icon={ShoppingCart} label="Nueva venta" color="emerald" />
-          <QuickAction href="/dashboard/proyectos/nuevo" icon={Receipt} label="Nuevo pedido" color="sky" />
-          <QuickAction href="/compras/nueva" icon={Package} label="Nueva compra" color="violet" />
-          <QuickAction href="/clientes/nuevo" icon={Users} label="Nuevo cliente" color="amber" />
+          {puede("ventas") && <QuickAction href="/ventas/nueva" icon={ShoppingCart} label="Nueva venta" color="emerald" />}
+          {puede("presupuestos") && <QuickAction href="/presupuestos/nuevo" icon={FileText} label="Nuevo presupuesto" color="violet" />}
+          {puede("proyectos") && <QuickAction href="/dashboard/proyectos/nuevo" icon={Receipt} label="Nuevo pedido" color="sky" />}
+          {puede("compras") && <QuickAction href="/compras/nueva" icon={Package} label="Nueva compra" color="violet" />}
+          {puede("clientes") && <QuickAction href="/clientes/nuevo" icon={Users} label="Nuevo cliente" color="amber" />}
         </div>
       </div>
 
@@ -521,12 +538,14 @@ export default function MobileDashboard({
             sub={`${metrics.cantidadVentas} venta${metrics.cantidadVentas === 1 ? "" : "s"}`}
           />
           <SummaryRow label="Total gastos" value={formatGs(metrics.totalGastos)} negative />
-          <SummaryRow
-            label="Margen bruto"
-            value={formatGs(metrics.margenBruto)}
-            sub={`${metrics.margenPct.toFixed(1)}% de las ventas`}
-            highlight={metrics.margenBruto >= 0}
-          />
+          {verCostos && (
+            <SummaryRow
+              label="Margen bruto"
+              value={formatGs(metrics.margenBruto)}
+              sub={`${metrics.margenPct.toFixed(1)}% de las ventas`}
+              highlight={metrics.margenBruto >= 0}
+            />
+          )}
           <SummaryRow
             label="Clientes activos"
             value={String(clientes.length)}
@@ -732,11 +751,13 @@ export default function MobileDashboard({
         {/* KPI principal: valor total inventario */}
         <div className="bg-gradient-to-br from-indigo-500 to-indigo-600 rounded-xl p-5 text-white shadow-md">
           <p className="text-[10px] font-bold uppercase tracking-widest opacity-90 mb-2">
-            Valor total del inventario
+            {verCostos ? "Valor total del inventario" : "Inventario disponible"}
           </p>
-          <p className="text-2xl sm:text-3xl font-bold tabular-nums leading-tight break-all">
-            {formatGs(inventarioMetrics.valorTotal)}
-          </p>
+          {verCostos && (
+            <p className="text-2xl sm:text-3xl font-bold tabular-nums leading-tight break-all">
+              {formatGs(inventarioMetrics.valorTotal)}
+            </p>
+          )}
           <p className="text-xs opacity-90 mt-1">
             {inventarioMetrics.totalProductos} productos ·{" "}
             {inventarioMetrics.totalUnidades.toLocaleString("es-PY")} unidades
@@ -784,6 +805,7 @@ export default function MobileDashboard({
         </div>
 
         {/* Acciones rápidas inventario */}
+        {modificaInventario && (
         <div>
           <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-2 px-1">
             Acciones
@@ -793,6 +815,7 @@ export default function MobileDashboard({
             <QuickAction href="/inventario/movimientos/nuevo" icon={Package} label="Movimiento" color="sky" />
           </div>
         </div>
+        )}
 
         {/* Productos críticos (top 5 que más necesitan reposición) */}
         {productosCriticos.length > 0 ? (
@@ -813,7 +836,7 @@ export default function MobileDashboard({
                 return (
                   <Link
                     key={String(p.id)}
-                    href={`/inventario/${p.id}/editar`}
+                    href={modificaInventario ? `/inventario/${p.id}/editar` : "/inventario"}
                     className="flex items-center justify-between gap-3 px-4 py-3 active:bg-slate-50 transition-colors"
                   >
                     <div className="min-w-0 flex-1">

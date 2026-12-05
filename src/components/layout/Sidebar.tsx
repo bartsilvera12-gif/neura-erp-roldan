@@ -632,7 +632,7 @@ export default function Sidebar() {
   );
   const [esSuperAdmin, setEsSuperAdmin] = useState<boolean>(!!cachedAccess?.superAdmin);
   /** Rol ERP del usuario actual — restringe visibilidad del menú además de módulos. */
-  const { rol: rolErp, facultades: facultadesErp } = useRolErp();
+  const { rol: rolErp, facultades: facultadesErp, perfil: perfilErp } = useRolErp();
   /** Filtro visual del menú (no altera permisos ni rutas). */
   const [menuSearchQuery, setMenuSearchQuery] = useState("");
   const { setSidebarReady, mobileSidebarOpen, setMobileSidebarOpen } = useBoot();
@@ -832,10 +832,10 @@ export default function Sidebar() {
         favoritos.includes(idForSlug(item.slug)) &&
         access(item.slug) &&
         !esAtajoRedundante(item.slug, slugs, esSuperAdmin, inactiveSlugsSet, { strict: strictAllowlist }) &&
-        puedeVerSidebarSlugPorRol(item.slug, rolErp, facultadesErp) &&
+        puedeVerSidebarSlugPorRol(item.slug, rolErp, facultadesErp, perfilErp) &&
         menuItemMatchesQuery(item, menuSearchQuery)
     ).map((item) => filtrarHijosPorFacultad(item, esSuperAdmin || esRolAdminSidebar(rolErp), facultadesErp));
-  }, [favoritos, menuSearchQuery, modulos, esSuperAdmin, inactiveSlugsSet, strictAllowlist, rolErp, facultadesErp]);
+  }, [favoritos, menuSearchQuery, modulos, esSuperAdmin, inactiveSlugsSet, strictAllowlist, rolErp, facultadesErp, perfilErp]);
 
   const mainItemsFiltered = useMemo(() => {
     const slugs = new Set(modulos.map((m) => m.slug));
@@ -847,10 +847,10 @@ export default function Sidebar() {
         !favoritos.includes(idForSlug(item.slug)) &&
         access(item.slug) &&
         !esAtajoRedundante(item.slug, slugs, esSuperAdmin, inactiveSlugsSet, { strict: strictAllowlist }) &&
-        puedeVerSidebarSlugPorRol(item.slug, rolErp, facultadesErp) &&
+        puedeVerSidebarSlugPorRol(item.slug, rolErp, facultadesErp, perfilErp) &&
         menuItemMatchesQuery(item, menuSearchQuery)
     ).map((item) => filtrarHijosPorFacultad(item, esSuperAdmin || esRolAdminSidebar(rolErp), facultadesErp));
-  }, [favoritos, menuSearchQuery, modulos, esSuperAdmin, inactiveSlugsSet, strictAllowlist, rolErp, facultadesErp]);
+  }, [favoritos, menuSearchQuery, modulos, esSuperAdmin, inactiveSlugsSet, strictAllowlist, rolErp, facultadesErp, perfilErp]);
 
   // Agrupar los ítems visibles del menú principal por familias (solo visual).
   const seccionesMenu = useMemo(() => {

@@ -13,8 +13,9 @@ import { useEffect, useState } from "react";
  * perfil puede abrir una pantalla que el nivel esconde (ver
  * `puedeVerSidebarSlugPorRol`).
  */
-export function useRolErp(): { rol: string | null; facultades: string[]; reportes: string[] | "todos"; loaded: boolean } {
+export function useRolErp(): { rol: string | null; perfil: string | null; facultades: string[]; reportes: string[] | "todos"; loaded: boolean } {
   const [rol, setRol] = useState<string | null>(null);
+  const [perfil, setPerfil] = useState<string | null>(null);
   const [facultades, setFacultades] = useState<string[]>([]);
   /** Qué reportes ve (script 90). Mientras carga, ninguno. */
   const [reportes, setReportes] = useState<string[] | "todos">([]);
@@ -28,6 +29,7 @@ export function useRolErp(): { rol: string | null; facultades: string[]; reporte
         if (j?.success && j.data && typeof j.data.rol !== "undefined") {
           setRol(j.data.rol == null ? null : String(j.data.rol));
         }
+        if (j?.success && typeof j.data?.perfil === "string") setPerfil(j.data.perfil);
         if (j?.success && Array.isArray(j.data?.facultades)) {
           setFacultades(j.data.facultades.filter((f: unknown): f is string => typeof f === "string"));
         }
@@ -44,5 +46,5 @@ export function useRolErp(): { rol: string | null; facultades: string[]; reporte
       cancel = true;
     };
   }, []);
-  return { rol, facultades, reportes, loaded };
+  return { rol, perfil, facultades, reportes, loaded };
 }

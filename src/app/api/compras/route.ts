@@ -12,7 +12,7 @@ import {
   comprasConAprobacion,
   type CompraItemInput,
 } from "@/lib/compras/server/compras-pg";
-import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
+import { tieneFacultad, bloquearVendedorComprasProveedores } from "@/lib/perfiles/server/facultades-usuario";
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
 import { formatearNumeroFactura, completarNumeroFacturaCompra } from "@/lib/formato/numero-factura";
 import { MAX_ITEMS_COMPRA, mensajeTopeCompra } from "@/lib/compras/tope";
@@ -75,6 +75,8 @@ export async function GET(request: NextRequest) {
   try {
     const ctx = await getTenantSupabaseFromAuth(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueoVend = await bloquearVendedorComprasProveedores(ctx.supabase, ctx.auth);
+    if (bloqueoVend) return bloqueoVend;
 
     // ?numero_control=... → cabecera + líneas de UNA compra (para modo edición).
     const numeroControl = (new URL(request.url).searchParams.get("numero_control") ?? "").trim();
@@ -371,6 +373,8 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await getTenantSupabaseFromAuth(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueoVend = await bloquearVendedorComprasProveedores(ctx.supabase, ctx.auth);
+    if (bloqueoVend) return bloqueoVend;
     const empresaId = ctx.auth.empresa_id;
     const schema = await fetchDataSchemaForEmpresaId(empresaId);
 

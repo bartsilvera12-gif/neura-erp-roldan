@@ -4,7 +4,7 @@ import { isErpRolSupervisor } from "@/lib/usuarios/erp-rol-normalize";
 import { successResponse, errorResponse } from "@/lib/api/response";
 import { createServiceRoleClientForEmpresa } from "@/lib/supabase/empresa-data-schema";
 import { descuentoMaximoDe } from "@/lib/ventas/server/descuento-maximo";
-import { facultadesDeUsuario } from "@/lib/perfiles/server/facultades-usuario";
+import { facultadesDeUsuario, perfilClaveDeUsuario } from "@/lib/perfiles/server/facultades-usuario";
 import { reportesPermitidosDe } from "@/lib/reportes/server/permisos-reportes";
 
 /**
@@ -29,6 +29,9 @@ export async function GET(request: NextRequest) {
    * aparecerían y desaparecerían de a uno.
    */
   let facultades: string[] = [];
+  // Clave del perfil (ej. "vendedor_externo"): el menú esconde Compras y
+  // Proveedores a los perfiles de vendedor.
+  let perfil: string | null = null;
   // El nombre de la sucursal del usuario, para que las pantallas puedan decir
   // de dónde salen los precios que están mostrando. Cada usuario ve solo su
   // sucursal, pero eso no se veía en ningún lado.
@@ -39,6 +42,7 @@ export async function GET(request: NextRequest) {
     const sb = await createServiceRoleClientForEmpresa(auth.empresa_id);
     descuentoMaximo = await descuentoMaximoDe(sb, auth.empresa_id, auth.usuarioCatalogId);
     facultades = [...(await facultadesDeUsuario(sb, auth))];
+    perfil = await perfilClaveDeUsuario(sb, auth);
     reportes = await reportesPermitidosDe(sb, auth);
     if (auth.sucursal_id) {
       const r = await sb
@@ -59,6 +63,7 @@ export async function GET(request: NextRequest) {
     isAdmin: isAdmin(auth),
     isSupervisor: isErpRolSupervisor(auth.rol),
     facultades,
+    perfil,
     reportes,
     descuentoMaximo,
     sucursal_nombre: sucursalNombre,

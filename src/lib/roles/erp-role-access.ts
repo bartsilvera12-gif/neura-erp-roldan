@@ -82,6 +82,33 @@ function perfilLevantaVeda(slug: string, facultades?: readonly string[] | null):
   return !!f && !!facultades && facultades.includes(f);
 }
 
+/**
+ * Módulos vedados a los perfiles de VENDEDOR (mostrador, externo…), aunque el
+ * módulo esté asignado. Pedido del cliente (#993): el vendedor que visita
+ * clientes consulta productos y arma presupuestos, no ve la gestión
+ * administrativa de Compras ni Proveedores.
+ *
+ * Solo aplica al nivel `usuario`: administradores y supervisores no se tocan.
+ */
+export const SLUGS_VEDADOS_PERFIL_VENDEDOR: ReadonlySet<string> = new Set([
+  "compras",
+  "proveedores",
+]);
+
+/** ¿El perfil (clave de `perfiles_usuario`) es de un vendedor? */
+export function esPerfilVendedor(perfil: string | null | undefined): boolean {
+  return (perfil ?? "").trim().toLowerCase().startsWith("vendedor");
+}
+
+/** ¿Este slug está vedado por el perfil de vendedor del usuario? */
+export function slugVedadoPorPerfil(
+  slug: string,
+  rol: string | null | undefined,
+  perfil: string | null | undefined
+): boolean {
+  return esUsuarioLimitadoErp(rol) && esPerfilVendedor(perfil) && SLUGS_VEDADOS_PERFIL_VENDEDOR.has(slug);
+}
+
 /** Ruta a la que se redirige un `usuario` que entra a "/". */
 export const LANDING_ROL_USUARIO_LIMITADO = "/ventas";
 
@@ -159,8 +186,10 @@ export function puedeEditarRecetas(rol: string | null | undefined): boolean {
 export function puedeVerSidebarSlugPorRol(
   slug: string,
   rol: string | null | undefined,
-  facultades?: readonly string[] | null
+  facultades?: readonly string[] | null,
+  perfil?: string | null
 ): boolean {
+  if (slugVedadoPorPerfil(slug, rol, perfil)) return false;
   // El supervisor tiene un techo corto a propósito, pero una casilla del
   // perfil lo levanta igual que para el `usuario`: si no, «Ver órdenes de
   // venta» aparecía en el perfil del supervisor y no hacía nada, porque esta
@@ -199,7 +228,8 @@ export function puedeVerSidebarSlugPorRol(
 export function slugsEfectivosPorRol(
   slugs: ReadonlySet<string>,
   rol: string | null | undefined,
-  facultades?: readonly string[] | null
+  facultades?: readonly string[] | null,
+  perfil?: string | null
 ): Set<string> {
   // El `usuario` pierde lo vedado por rol, aunque tenga el módulo: si el
   // recorte se hiciera solo en el menú, entraría igual escribiendo la
@@ -207,6 +237,7 @@ export function slugsEfectivosPorRol(
   if (esUsuarioLimitadoErp(rol)) {
     const recortado = new Set<string>();
     for (const s of slugs) {
+      if (slugVedadoPorPerfil(s, rol, perfil)) continue;
       if (!SLUGS_VEDADOS_ROL_USUARIO.has(s) || perfilLevantaVeda(s, facultades)) recortado.add(s);
     }
     return recortado;

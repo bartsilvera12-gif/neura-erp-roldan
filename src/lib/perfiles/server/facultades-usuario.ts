@@ -1,3 +1,6 @@
+import { NextResponse } from "next/server";
+import { errorResponse } from "@/lib/api/response";
+import { esPerfilVendedor } from "@/lib/roles/erp-role-access";
 import type { AppSupabaseClient } from "@/lib/supabase/schema";
 import {
   facultadesDeNivel,
@@ -72,6 +75,61 @@ export async function tieneFacultad(
   facultad: Facultad
 ): Promise<boolean> {
   return (await facultadesDeUsuario(sb, auth)).has(facultad);
+}
+
+/** Clave del perfil asignado al usuario (ej. "vendedor_externo"), o null si no tiene. Nunca lanza. */
+export async function perfilClaveDeUsuario(
+  sb: AppSupabaseClient,
+  auth: { empresa_id: string; usuarioCatalogId?: string | null }
+): Promise<string | null> {
+  const usuarioId = auth.usuarioCatalogId ?? null;
+  if (!usuarioId) return null;
+  try {
+    const uQ = await sb
+      .from("usuarios")
+      .select("perfil_id")
+      .eq("empresa_id", auth.empresa_id)
+      .eq("id", usuarioId)
+      .maybeSingle();
+    const perfilId = (uQ.data as { perfil_id?: string | null } | null)?.perfil_id ?? null;
+    if (uQ.error || !perfilId) return null;
+    const pQ = await sb.from("perfiles_usuario").select("clave").eq("id", perfilId).maybeSingle();
+    const clave = (pQ.data as { clave?: string | null } | null)?.clave ?? null;
+    return pQ.error ? null : clave;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Guard de backend (#993): un vendedor no entra a Compras ni Proveedores aunque
+ * llame a la API directo. Devuelve la respuesta 403 si corresponde, o null.
+ */
+export async function bloquearVendedorComprasProveedores(
+  sb: AppSupabaseClient,
+  auth: { empresa_id: string; rol?: string | null; usuarioCatalogId?: string | null }
+): Promise<NextResponse | null> {
+  let rol = auth.rol ?? null;
+  if (!rol && auth.usuarioCatalogId) {
+    try {
+      const r = await sb
+        .from("usuarios")
+        .select("rol")
+        .eq("empresa_id", auth.empresa_id)
+        .eq("id", auth.usuarioCatalogId)
+        .maybeSingle();
+      rol = (r.data as { rol?: string | null } | null)?.rol ?? null;
+    } catch {
+      return null;
+    }
+  }
+  if (normalizeErpRolSlug(rol) !== "usuario") return null;
+  const perfil = await perfilClaveDeUsuario(sb, auth);
+  if (!esPerfilVendedor(perfil)) return null;
+  return NextResponse.json(
+    errorResponse("Tu perfil de vendedor no tiene acceso a Compras ni Proveedores."),
+    { status: 403 }
+  );
 }
 
 function nivelDeRol(rol: string | null | undefined): "administrador" | "supervisor" | "usuario" {

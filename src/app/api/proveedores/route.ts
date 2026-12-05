@@ -14,6 +14,7 @@ import {
   deleteProveedor,
   type ProveedorRow,
 } from "@/lib/proveedores/server/proveedores-pg";
+import { bloquearVendedorComprasProveedores } from "@/lib/perfiles/server/facultades-usuario";
 import { normalizeUpperText, normalizeUpperNullable } from "@/lib/text/normalize";
 
 function mapProveedorRow(r: ProveedorRow): Proveedor {
@@ -49,6 +50,8 @@ export async function GET(request: NextRequest) {
   try {
     const ctx = await getTenantSupabaseFromAuth(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueo = await bloquearVendedorComprasProveedores(ctx.supabase, ctx.auth);
+    if (bloqueo) return bloqueo;
     const schema = await fetchDataSchemaForEmpresaId(ctx.auth.empresa_id);
     const empresaId = ctx.auth.empresa_id;
 
@@ -99,6 +102,8 @@ export async function POST(request: NextRequest) {
   try {
     const ctx = await getTenantSupabaseFromAuth(request);
     if (!ctx) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueo = await bloquearVendedorComprasProveedores(ctx.supabase, ctx.auth);
+    if (bloqueo) return bloqueo;
     const schema = await fetchDataSchemaForEmpresaId(ctx.auth.empresa_id);
     const empresaId = ctx.auth.empresa_id;
 
