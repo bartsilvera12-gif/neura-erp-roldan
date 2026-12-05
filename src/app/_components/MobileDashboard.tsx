@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Boxes, Calendar, Check, ChevronRight, Home as HomeIcon, Package, Plus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-react";
+import { canAccessSidebarSlug } from "@/lib/modulos/route-slug-map";
+import { getModuleAccessCached, peekModuleAccessCache } from "@/lib/modulos/module-access-cache";
+import { MessagesSquare, AlertTriangle, Boxes, Calendar, Check, ChevronRight, Home as HomeIcon, Package, Plus, Receipt, ShoppingCart, TrendingDown, TrendingUp, Users, Wallet } from "lucide-react";
 import {
   esFacturaAnulada,
   esFacturaCorregidaNc,
@@ -152,6 +154,25 @@ export default function MobileDashboard({
   const [periodo, setPeriodo] = useState<Periodo>("hoy");
   const [seccion, setSeccion] = useState<Seccion>("ventas");
   const { desde, hasta } = useMemo(() => getRangoFechas(periodo), [periodo]);
+
+  // Acceso directo a Conversaciones: solo si el perfil tiene el módulo
+  // "conversaciones" (mismo criterio que el menú lateral y la barra inferior).
+  const [acceso, setAcceso] = useState(() => peekModuleAccessCache());
+  useEffect(() => {
+    let vivo = true;
+    void getModuleAccessCached().then(({ ok, data }) => {
+      if (vivo && ok) setAcceso(data);
+    });
+    return () => { vivo = false; };
+  }, []);
+  const puedeConversaciones =
+    !!acceso &&
+    canAccessSidebarSlug(
+      "conversaciones",
+      new Set(acceso.slugs ?? []),
+      acceso.superAdmin === true,
+      new Set(acceso.inactiveSlugs ?? []),
+    );
 
   // ── Cálculos memoizados ──────────────────────────────────────────────────
   const ncPorFactura = useMemo(
@@ -417,6 +438,18 @@ export default function MobileDashboard({
           <p className="text-[11px] text-slate-500 mt-0.5">del período</p>
         </div>
       </div>
+
+      {/* ── Acceso directo a la bandeja de conversaciones (WhatsApp) ── */}
+      {puedeConversaciones && (
+        <Link
+          href="/dashboard/conversaciones"
+          className="flex items-center gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 min-h-[64px] shadow-sm active:bg-teal-100 transition-colors"
+        >
+          <MessagesSquare className="h-6 w-6 text-teal-700 shrink-0" aria-hidden />
+          <span className="flex-1 text-sm font-semibold text-teal-900">Conversaciones</span>
+          <ChevronRight className="h-5 w-5 text-teal-600 shrink-0" aria-hidden />
+        </Link>
+      )}
 
       {/* ── Acciones rápidas: 4 botones grandes ── */}
       <div>
