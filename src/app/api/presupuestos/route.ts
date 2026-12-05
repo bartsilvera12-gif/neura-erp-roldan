@@ -60,6 +60,8 @@ export async function GET(request: NextRequest) {
     const vendedorFiltro = esAdminLista ? (sp.get("vendedor") || "").trim() : "";
     // Solo los mandados a la caja y sin cobrar: es la cola del cajero.
     const soloCola = sp.get("cola_caja") === "1";
+    // Los presupuestos vinculados a un prospecto del CRM (?crm_prospecto_id=).
+    const prospectoFiltro = (sp.get("crm_prospecto_id") || "").trim();
     const { data, error, script38 } = await leerPresupuestosConFallback<Record<string, unknown>[]>(
       (cols) => {
         let q = ctx.supabase
@@ -69,6 +71,7 @@ export async function GET(request: NextRequest) {
           .order("fecha", { ascending: false })
           .limit(500);
         if (estado) q = q.eq("estado", estado);
+        if (prospectoFiltro) q = q.eq("crm_prospecto_id", prospectoFiltro);
         if (vendedorFiltro) q = q.eq("vendedor_usuario_id", vendedorFiltro);
         // La cola de la caja NO se filtra por dueño: la cajera cobra
         // presupuestos que hicieron otros. Con el filtro de "cada vendedor ve
@@ -429,6 +432,18 @@ export async function POST(request: NextRequest) {
     // presupuesto se guarde igual.
     const avisoExtras = await guardarExtras89(ctx.supabase, ctx.auth.empresa_id, id, body);
     if (avisoExtras) console.warn("[/api/presupuestos POST] extras 89:", avisoExtras);
+
+    // Vínculo con el prospecto del CRM (solo al crear; editar no lo toca, así
+    // la relación se mantiene). Aparte: si falla, el presupuesto se guarda igual.
+    const crmProspectoId = typeof body.crm_prospecto_id === "string" ? body.crm_prospecto_id.trim() : "";
+    if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(crmProspectoId)) {
+      const vin = await ctx.supabase
+        .from("presupuestos")
+        .update({ crm_prospecto_id: crmProspectoId })
+        .eq("empresa_id", ctx.auth.empresa_id)
+        .eq("id", id);
+      if (vin.error) console.warn("[/api/presupuestos POST] vínculo CRM:", vin.error.message);
+    }
 
     // El aviso va en la respuesta y no en un error: el presupuesto SE GUARDÓ,
     // y la pantalla tiene que poder decir las dos cosas a la vez —quedó

@@ -58,6 +58,7 @@ function rowToProspectoPg(row: ProspectoRowPg, notas: Nota[]): Prospecto {
       row.observaciones != null && String(row.observaciones).trim() !== ""
         ? String(row.observaciones)
         : null,
+    rubros_interes: Array.isArray(row.rubros_interes) ? (row.rubros_interes as unknown[]).map(String) : [],
     notas,
     fecha_creacion: toIso(row.fecha_creacion),
     fecha_actualizacion: toIso(row.fecha_actualizacion),
@@ -394,6 +395,9 @@ export async function updateProspectoForEmpresaPg(
   }
   if (Object.prototype.hasOwnProperty.call(patch, "cliente_creado")) {
     push("cliente_creado", Boolean(patch.cliente_creado));
+  }
+  if (Array.isArray(patch.rubros_interes)) {
+    push("rubros_interes", (patch.rubros_interes as unknown[]).map(String));
   }
   if (typeof patch.fecha_actualizacion === "string" && patch.fecha_actualizacion.trim()) {
     push("fecha_actualizacion", patch.fecha_actualizacion.trim());

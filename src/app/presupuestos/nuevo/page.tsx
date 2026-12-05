@@ -313,7 +313,10 @@ export default function NuevoPresupuestoPage() {
       try {
         const crudo = localStorage.getItem(clave);
         const b = crudo ? (JSON.parse(crudo) as Record<string, unknown>) : null;
-        if (b && b.v === 1) {
+        // Viniendo del CRM se arranca en blanco con los datos del prospecto:
+        // no se recupera el borrador de otro presupuesto.
+        const vieneDelCrm = new URLSearchParams(window.location.search).has("prospecto");
+        if (b && b.v === 1 && !vieneDelCrm) {
           const txt = (k: string) => (typeof b[k] === "string" ? (b[k] as string) : "");
           setClienteId(txt("clienteId"));
           setClienteNombre(txt("clienteNombre"));
@@ -344,6 +347,29 @@ export default function NuevoPresupuestoPage() {
     });
     return () => { cancel = true; };
   }, []);
+
+  /** Prospecto del CRM del que sale este presupuesto (?prospecto=<id>). */
+  const [prospectoCrm, setProspectoCrm] = useState<{ id: string; nombre: string } | null>(null);
+  const prospectoCrmRef = useRef<string | null>(null);
+  prospectoCrmRef.current = prospectoCrm?.id ?? null;
+  useEffect(() => {
+    if (!borradorListo) return;
+    const pid = new URLSearchParams(window.location.search).get("prospecto");
+    if (!pid) return;
+    let vivo = true;
+    fetchWithSupabaseSession(`/api/crm/prospectos/${encodeURIComponent(pid)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!vivo || !j?.success || !j.data) return;
+        const p = j.data as { id: string; empresa?: string; contacto?: string; telefono?: string };
+        const nombre = (p.empresa || p.contacto || "").trim();
+        setProspectoCrm({ id: p.id, nombre });
+        setClienteNombre(nombre);
+        if (p.telefono) setClienteTel(p.telefono);
+      })
+      .catch(() => { /* sin datos del prospecto: se carga a mano */ });
+    return () => { vivo = false; };
+  }, [borradorListo]);
 
   const hayAlgoCargado =
     clienteNombre.trim().length > 0 || items.length > 0 ||
@@ -836,6 +862,7 @@ export default function NuevoPresupuestoPage() {
   /** Lo que se manda al servidor, igual para el autoguardado y para Guardar. */
   const cuerpo = () => ({
           cliente_id: clienteId || null,
+          crm_prospecto_id: prospectoCrmRef.current,
           cliente_nombre: clienteNombre.trim(),
           cliente_ruc: clienteRuc.trim() || null,
           cliente_telefono: clienteTel.trim() || null,
@@ -1060,6 +1087,12 @@ export default function NuevoPresupuestoPage() {
           </label>
         )}
       </div>
+      )}
+
+      {prospectoCrm && (
+        <div className="rounded-lg border border-[#4FAEB2]/30 bg-[#4FAEB2]/5 px-3 py-2 text-xs text-slate-600">
+          Presupuesto para el prospecto del CRM: <span className="font-semibold">{prospectoCrm.nombre}</span>. Al guardarlo queda vinculado a su ficha.
+        </div>
       )}
 
       {/* El aviso del borrador recuperado: una línea, no un bloque. */}

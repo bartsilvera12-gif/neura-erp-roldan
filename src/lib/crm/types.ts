@@ -37,6 +37,8 @@ export interface Prospecto {
   responsable?:          string;       // nombre del responsable de seguimiento
   /** Texto libre interno (no es el timeline de crm_notas). */
   observaciones?:       string | null;
+  /** Ids de subrubros (categorias_productos) de interés; puede haber varios. */
+  rubros_interes?:       string[];
   notas:                 Nota[];
   fecha_creacion:        string;       // ISO string, automático
   fecha_actualizacion:   string;       // ISO string, actualizado en cada cambio

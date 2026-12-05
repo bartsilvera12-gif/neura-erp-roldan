@@ -71,6 +71,9 @@ function rowToProspecto(row: ProspectoRow, notas: Nota[]): Prospecto {
     origen_detalle: (row as { origen_detalle?: string | null }).origen_detalle ?? null,
     responsable: row.responsable ?? undefined,
     observaciones: row.observaciones != null && String(row.observaciones).trim() !== "" ? String(row.observaciones) : null,
+    rubros_interes: Array.isArray((row as { rubros_interes?: unknown }).rubros_interes)
+      ? ((row as { rubros_interes?: string[] }).rubros_interes as string[])
+      : [],
     notas,
     fecha_creacion: row.fecha_creacion,
     fecha_actualizacion: row.fecha_actualizacion,
@@ -333,6 +336,7 @@ export async function updateProspecto(
   // creado_por no se actualiza: queda fijo con quien creó el lead
   if (datos.responsable !== undefined) patch.responsable = datos.responsable ?? null;
   if (datos.cliente_creado !== undefined) patch.cliente_creado = datos.cliente_creado;
+  if (datos.rubros_interes !== undefined) patch.rubros_interes = datos.rubros_interes;
   patch.fecha_actualizacion = new Date().toISOString();
 
   try {

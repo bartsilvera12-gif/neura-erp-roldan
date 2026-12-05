@@ -125,6 +125,7 @@ export async function PATCH(
           typeof body.observaciones === "string" && body.observaciones.trim() ? body.observaciones.trim() : null;
       }
       if (body.cliente_creado !== undefined) patch.cliente_creado = Boolean(body.cliente_creado);
+      if (Array.isArray(body.rubros_interes)) patch.rubros_interes = body.rubros_interes.map(String);
 
       patch.fecha_actualizacion = new Date().toISOString();
 
@@ -199,6 +200,7 @@ export async function PATCH(
         typeof body.observaciones === "string" && body.observaciones.trim() ? body.observaciones.trim() : null;
     }
     if (body.cliente_creado !== undefined) patch.cliente_creado = Boolean(body.cliente_creado);
+    if (Array.isArray(body.rubros_interes)) patch.rubros_interes = body.rubros_interes.map(String);
 
     patch.fecha_actualizacion = new Date().toISOString();
 

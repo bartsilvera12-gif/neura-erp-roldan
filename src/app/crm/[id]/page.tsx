@@ -11,6 +11,16 @@ import type { EtapaCrm } from "@/lib/crm/etapas";
 import type { Nota, Prospecto } from "@/lib/crm/types";
 import type { Plan } from "@/lib/planes/types";
 import { getBrowserSupabaseForEmpresaData } from "@/lib/supabase/browser-data-client";
+import { fetchWithSupabaseSession } from "@/lib/api/fetch-with-supabase-session";
+
+type Subrubro = { id: string; nombre: string; parent_id: string | null; activo?: boolean };
+type PresupuestoVinculado = {
+  id: string;
+  numero_control: string;
+  estado: string;
+  total: number;
+  fecha: string;
+};
 
 import { AlertTriangle, Check } from "lucide-react";
 
@@ -95,10 +105,32 @@ export default function EditProspectoPage() {
   const [etapas,            setEtapas]            = useState<EtapaCrm[]>([]);
   const [cargandoPlanes,    setCargandoPlanes]    = useState(true);
   const [conversationId,  setConversationId]   = useState<string | null>(null);
+  const [subrubros,       setSubrubros]        = useState<Subrubro[]>([]);
+  const [rubrosSel,       setRubrosSel]        = useState<string[]>([]);
+  const [busquedaRubro,   setBusquedaRubro]    = useState("");
+  const [presupuestos,    setPresupuestos]     = useState<PresupuestoVinculado[]>([]);
 
   useEffect(() => {
     getEtapas().then(setEtapas);
   }, []);
+
+  useEffect(() => {
+    fetchWithSupabaseSession("/api/inventario/categorias", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        const lista = (j?.data?.categorias ?? []) as Subrubro[];
+        setSubrubros(lista.filter((c) => c.parent_id && c.activo !== false));
+      })
+      .catch(() => setSubrubros([]));
+  }, []);
+
+  useEffect(() => {
+    if (!id) return;
+    fetchWithSupabaseSession(`/api/presupuestos?crm_prospecto_id=${encodeURIComponent(id)}`, { cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => setPresupuestos((j?.data?.presupuestos ?? []) as PresupuestoVinculado[]))
+      .catch(() => setPresupuestos([]));
+  }, [id]);
 
   useEffect(() => {
     getPlanes()
@@ -172,6 +204,7 @@ export default function EditProspectoPage() {
         return;
       }
       setProspecto(p);
+      setRubrosSel(p.rubros_interes ?? []);
       setForm((prev) => ({
         ...prev,
         empresa:              p.empresa,
@@ -250,6 +283,7 @@ export default function EditProspectoPage() {
       telefono:             form.telefono.trim() || undefined,
       servicio:             servicioTexto,
       valor_estimado:       valorEstimado,
+      rubros_interes:       rubrosSel,
       proxima_accion:       form.proxima_accion.trim()       || undefined,
       fecha_proxima_accion: form.fecha_proxima_accion        || undefined,
       responsable:          form.responsable.trim().toUpperCase() || undefined,
@@ -515,6 +549,60 @@ export default function EditProspectoPage() {
             )}
           </div>
 
+          {/* Subrubros de interés (varios) */}
+          <div>
+            <label className={labelClass}>Subrubros de interés</label>
+            {rubrosSel.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-2">
+                {rubrosSel.map((rid) => (
+                  <span
+                    key={rid}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#4FAEB2]/10 text-[#3F8E91] text-sm font-medium"
+                  >
+                    {subrubros.find((s) => s.id === rid)?.nombre ?? "Subrubro"}
+                    <button
+                      type="button"
+                      onClick={() => setRubrosSel((prev) => prev.filter((x) => x !== rid))}
+                      className="ml-0.5 text-gray-400 hover:text-red-600"
+                      aria-label="Quitar subrubro"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <input
+              type="text"
+              value={busquedaRubro}
+              onChange={(e) => setBusquedaRubro(e.target.value)}
+              placeholder="Buscar subrubro…"
+              className={inputClass}
+            />
+            <div className="mt-2 max-h-44 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+              {subrubros
+                .filter((s) => s.nombre.toLowerCase().includes(busquedaRubro.toLowerCase().trim()))
+                .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))
+                .map((s) => (
+                  <label key={s.id} className="flex items-center gap-2 px-3 py-2 text-sm text-gray-700 hover:bg-slate-50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={rubrosSel.includes(s.id)}
+                      onChange={() =>
+                        setRubrosSel((prev) =>
+                          prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id]
+                        )
+                      }
+                    />
+                    {s.nombre}
+                  </label>
+                ))}
+              {subrubros.length === 0 && (
+                <p className="px-3 py-2 text-sm text-gray-400">No hay subrubros cargados.</p>
+              )}
+            </div>
+          </div>
+
           {/* Valor estimado */}
           <div>
             <label className={labelClass}>Valor estimado (Gs.)</label>
@@ -595,6 +683,13 @@ export default function EditProspectoPage() {
             </button>
             <button
               type="button"
+              onClick={() => router.push(`/presupuestos/nuevo?prospecto=${encodeURIComponent(id)}`)}
+              className="border border-[#4FAEB2] text-[#3F8E91] px-5 py-2.5 rounded-lg text-sm font-medium hover:bg-[#4FAEB2]/10 transition-colors"
+            >
+              Crear presupuesto
+            </button>
+            <button
+              type="button"
               onClick={() => router.push("/crm")}
               className="border border-gray-300 px-5 py-2.5 rounded-lg text-sm hover:bg-gray-50 transition-colors"
             >
@@ -602,6 +697,32 @@ export default function EditProspectoPage() {
             </button>
           </div>
         </form>
+      </div>
+
+      {/* ── Sección: Presupuestos vinculados ─────────────────────────────── */}
+      <div className="bg-white rounded-xl border border-slate-200 p-5">
+        <SectionTitle>Presupuestos vinculados ({presupuestos.length})</SectionTitle>
+        {presupuestos.length === 0 ? (
+          <p className="text-sm text-gray-400 italic">Todavía no hay presupuestos para este prospecto.</p>
+        ) : (
+          <div className="space-y-2">
+            {presupuestos.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-3 border border-gray-200 rounded-lg px-4 py-3">
+                <div className="text-sm">
+                  <Link href={`/presupuestos/${p.id}`} className="font-mono font-semibold text-[#3F8E91] hover:underline">
+                    {p.numero_control}
+                  </Link>
+                  <span className="ml-3 text-gray-500 capitalize">{p.estado}</span>
+                  <span className="ml-3 text-gray-700">{Number(p.total).toLocaleString("es-PY")}</span>
+                </div>
+                <div className="flex gap-3 text-sm">
+                  <Link href={`/presupuestos/${p.id}`} className="text-gray-600 hover:underline">Ver</Link>
+                  <Link href={`/presupuestos/${p.id}/editar`} className="text-gray-600 hover:underline">Editar</Link>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* ── Sección: Notas internas ──────────────────────────────────────── */}
