@@ -90,6 +90,11 @@ export function isModuleSlugGranted(
    * hasta correr el script nadie podría registrar un cobro.
    */
   if (routeSlug === "cobranzas" && grantedSlugs.has("pagos") && !inactiveSlugs?.has("cobranzas")) return true;
+  /**
+   * Notas de crédito es un submódulo de Caja (`ventas`): quien tiene Caja entra,
+   * también en modo estricto. El permiso fino es la facultad "gestionar_notas_credito".
+   */
+  if (routeSlug === "notas_credito" && grantedSlugs.has("ventas")) return true;
   if (opts?.strict) return false;
   // Paquete legacy: un solo permiso para todo el stack dashboard omnicanal.
   if (grantedSlugs.has("omnicanal") && isOmnicanalDashboardSlug(routeSlug)) return true;
