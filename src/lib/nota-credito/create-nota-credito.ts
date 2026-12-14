@@ -290,6 +290,26 @@ export async function createNotaCreditoBorrador(p: CreateNotaCreditoParams): Pro
       ])
     );
 
+    // Cantidades ya acreditadas por línea en NC anteriores (aprobadas o en curso).
+    const idsNcPrev = ncsPrevRows ? (ncsPrevRows as { id: string }[]).map((n) => String(n.id)) : [];
+    const yaAcreditadoPorLinea = new Map<string, number>();
+    if (idsNcPrev.length > 0) {
+      const prevItemsQ = await p.supabase
+        .from("nota_credito_items")
+        .select("factura_item_id, cantidad")
+        .in("nota_credito_id", idsNcPrev)
+        .eq("empresa_id", p.empresaId);
+      if (prevItemsQ.error) {
+        return { ok: false, status: 400, error: prevItemsQ.error.message };
+      }
+      for (const r of prevItemsQ.data ?? []) {
+        const k = (r as { factura_item_id?: string | null }).factura_item_id;
+        if (!k) continue;
+        yaAcreditadoPorLinea.set(k, (yaAcreditadoPorLinea.get(k) ?? 0) + num((r as { cantidad?: unknown }).cantidad));
+      }
+    }
+    const pedidoPorLinea = new Map<string, number>();
+
     for (let idx = 0; idx < itemsInput.length; idx++) {
       const it = itemsInput[idx]!;
       const nombre = trimMotivo(it.producto_nombre);
@@ -341,6 +361,16 @@ export async function createNotaCreditoBorrador(p: CreateNotaCreditoParams): Pro
             ok: false,
             status: 400,
             error: `Ítem ${idx + 1}: la cantidad (${cantidad}) supera la cantidad facturada originalmente (${lineaOrigen.cantidad}).`,
+          };
+        }
+        const yaAcreditado = yaAcreditadoPorLinea.get(facturaItemIdTrim) ?? 0;
+        const pedido = (pedidoPorLinea.get(facturaItemIdTrim) ?? 0) + cantidad;
+        pedidoPorLinea.set(facturaItemIdTrim, pedido);
+        if (yaAcreditado + pedido > lineaOrigen.cantidad + 0.0001) {
+          return {
+            ok: false,
+            status: 400,
+            error: `Ítem ${idx + 1}: ya se acreditaron ${yaAcreditado} de ${lineaOrigen.cantidad} unidades en notas de crédito anteriores; solo quedan ${Math.max(0, lineaOrigen.cantidad - yaAcreditado)}.`,
           };
         }
         if (totalLinea > lineaOrigen.total + 0.02) {

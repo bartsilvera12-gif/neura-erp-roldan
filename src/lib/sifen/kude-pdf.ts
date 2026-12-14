@@ -443,6 +443,22 @@ export async function buildKudePdfBuffer(input: BuildKudePdfInput): Promise<Buff
 
   cursorTop += headerH + 10;
 
+  // Notas de crédito/débito: leyenda bien visible con el N.º de la factura original.
+  if (parsed.documentoAsociado) {
+    const leyenda =
+      parsed.iTiDE === "5"
+        ? `Nota de crédito correspondiente a la factura N.º ${parsed.documentoAsociado}`
+        : `Documento correspondiente a la factura N.º ${parsed.documentoAsociado}`;
+    page.drawText(leyenda, {
+      x: margin,
+      y: baselineFromTop(page, cursorTop + 8),
+      size: 10.5,
+      font: fontBold,
+      color: BLACK,
+    });
+    cursorTop += 18;
+  }
+
   const sectionTitle = (title: string) => {
     page.drawText(title, {
       x: margin,

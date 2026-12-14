@@ -36,7 +36,8 @@ export type Facultad =
   | "ver_historial_productos"
   | "ver_cajas_cerradas"
   | "ver_anticipos"
-  | "aprobar_compras";
+  | "aprobar_compras"
+  | "gestionar_notas_credito";
 
 export interface FacultadInfo {
   clave: Facultad;
@@ -218,6 +219,17 @@ export const FACULTADES: readonly FacultadInfo[] = [
       "siempre puede.",
     grupo: "Inventario",
   },
+  {
+    clave: "gestionar_notas_credito",
+    label: "Gestionar notas de crédito",
+    descripcion:
+      "Caja → Notas de crédito: elegir una factura emitida, seleccionar los " +
+      "productos y cantidades a acreditar y emitir la nota de crédito vinculada " +
+      "a esa factura. Sin esta casilla no se pueden crear notas de crédito (ni " +
+      "desde Caja ni desde la ficha de la factura); sí se pueden consultar. El " +
+      "administrador siempre puede.",
+    grupo: "Caja y ventas",
+  },
 ] as const;
 
 const CLAVES = new Set<string>(FACULTADES.map((f) => f.clave));
@@ -251,6 +263,6 @@ export function facultadesDeNivel(nivel: "administrador" | "supervisor" | "usuar
   // «Modificar inventario» NO va por nivel (pedido del cliente): quien no
   // tiene la casilla en su perfil ve e imprime, no modifica. El supervisor
   // sigue pudiendo crear transferencias como antes de la casilla.
-  if (nivel === "supervisor") return ["anular_venta", "autorizar_devolucion", "reabrir_caja", "crear_transferencias", "ver_historial_productos", "aprobar_compras"];
+  if (nivel === "supervisor") return ["anular_venta", "autorizar_devolucion", "reabrir_caja", "crear_transferencias", "ver_historial_productos", "aprobar_compras", "gestionar_notas_credito"];
   return [];
 }

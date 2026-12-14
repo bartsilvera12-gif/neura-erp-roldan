@@ -6,6 +6,7 @@ import { createNotaCreditoBorrador } from "@/lib/nota-credito/create-nota-credit
 import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/filtro";
 import { evaluateNotaCreditoCreationGate } from "@/lib/nota-credito/evaluate-creation-gate";
 import type { NotaCreditoCreateBody, NotaCreditoListItemDTO } from "@/lib/nota-credito/types";
+import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
 import { obtenerSifenPrevueloFacturaParaNcs } from "@/lib/nota-credito/pre-vuelo-nc-sifen";
 
 function compactSetResponses(ne: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
@@ -139,6 +140,27 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .eq("factura_id", fid)
       .eq("empresa_id", auth.empresa_id)
       .order("created_at", { ascending: true });
+    // Cantidad ya acreditada por línea (NC aprobadas + en curso), para no
+    // permitir acreditar más de lo facturado entre todas las NC.
+    const idsNcActivas = (rows ?? [])
+      .filter((x) => {
+        const e = String((x as { estado_erp?: unknown }).estado_erp ?? "");
+        return e === "aprobada" || e === "borrador" || e === "pendiente_envio_sifen";
+      })
+      .map((x) => String((x as { id: string }).id));
+    const acreditadoPorLinea = new Map<string, number>();
+    if (idsNcActivas.length > 0) {
+      const { data: ncItemsRows } = await supabase
+        .from("nota_credito_items")
+        .select("factura_item_id, cantidad")
+        .in("nota_credito_id", idsNcActivas)
+        .eq("empresa_id", auth.empresa_id);
+      for (const r of ncItemsRows ?? []) {
+        const k = (r as { factura_item_id?: string | null }).factura_item_id;
+        if (!k) continue;
+        acreditadoPorLinea.set(k, (acreditadoPorLinea.get(k) ?? 0) + (Number((r as { cantidad?: unknown }).cantidad) || 0));
+      }
+    }
     const factura_items = (facItemsRows ?? []).map((r) => {
       const row = r as Record<string, unknown>;
       const tipoIvaRaw = String(row.tipo_iva ?? "").trim();
@@ -153,6 +175,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         monto_iva: Number(row.iva) || 0,
         total_linea: Number(row.total) || 0,
         tipo_iva: tipoIva,
+        cantidad_acreditada: acreditadoPorLinea.get(String(row.id ?? "")) ?? 0,
       };
     });
 
@@ -186,6 +209,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
     }
     const { auth, supabase } = ctx;
+    if (!(await tieneFacultad(supabase, auth, "gestionar_notas_credito"))) {
+      return NextResponse.json(
+        errorResponse("Tu perfil no tiene la casilla «Gestionar notas de crédito»."),
+        { status: 403 }
+      );
+    }
     const { id } = await params;
     const fid = id?.trim();
     if (!fid) {

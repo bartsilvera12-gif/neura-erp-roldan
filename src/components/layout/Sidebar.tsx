@@ -181,6 +181,7 @@ const MENU_STRUCTURE: MenuItem[] = [
       // Solo consulta e impresión de cierres anteriores.
       { label: "Historial de cajas", href: "/ventas/cajas-cerradas", facultad: "ver_cajas_cerradas" },
       { label: "Anticipos", href: "/anticipos", facultad: "ver_anticipos" },
+      { label: "Notas de crédito", href: "/notas-credito/nueva", facultad: "gestionar_notas_credito" },
     ],
   },
   { key: "presupuestos", slug: "presupuestos", label: "Presupuestos", href: "/presupuestos", icon: FileSignature },
