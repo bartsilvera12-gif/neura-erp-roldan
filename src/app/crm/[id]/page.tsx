@@ -119,7 +119,13 @@ export default function EditProspectoPage() {
       .then((r) => r.json())
       .then((j) => {
         const lista = (j?.data?.categorias ?? []) as Subrubro[];
-        setSubrubros(lista.filter((c) => c.parent_id && c.activo !== false));
+        // "Rubro › Subrubro": dos rubros pueden tener subrubros con el mismo nombre (#1079).
+        const rubroDe = new Map(lista.map((c) => [c.id, c.nombre]));
+        setSubrubros(
+          lista
+            .filter((c) => c.parent_id && c.activo !== false)
+            .map((c) => ({ ...c, nombre: rubroDe.get(c.parent_id!) ? `${rubroDe.get(c.parent_id!)} › ${c.nombre}` : c.nombre })),
+        );
       })
       .catch(() => setSubrubros([]));
   }, []);
@@ -576,7 +582,7 @@ export default function EditProspectoPage() {
               type="text"
               value={busquedaRubro}
               onChange={(e) => setBusquedaRubro(e.target.value)}
-              placeholder="Buscar subrubro…"
+              placeholder="Buscar rubro o subrubro…"
               className={inputClass}
             />
             <div className="mt-2 max-h-44 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
