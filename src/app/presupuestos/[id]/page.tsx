@@ -36,6 +36,8 @@ type Presu = {
   plazo_entrega: string | null;
   observaciones: string | null;
   condiciones_comerciales?: string | null;
+  /** Prospecto del CRM vinculado. */
+  crm_prospecto_id?: string | null;
   /** Nota para adentro: no se imprime nunca (script 38). */
   nota_interna?: string | null;
   falta_material?: boolean;
@@ -514,6 +516,14 @@ export default function PresupuestoDetallePage() {
           {presu.cliente_ruc && <p className="text-sm text-gray-600">RUC/CI: {presu.cliente_ruc}</p>}
           {presu.cliente_telefono && <p className="text-sm text-gray-600">Tel: {presu.cliente_telefono}</p>}
           {presu.cliente_direccion && <p className="text-sm text-gray-600">{presu.cliente_direccion}</p>}
+          {presu.crm_prospecto_id && (
+            <Link
+              href={`/crm/${presu.crm_prospecto_id}`}
+              className="mt-1 inline-block text-sm font-semibold text-[#3F8E91] hover:underline"
+            >
+              Ver prospecto en el CRM →
+            </Link>
+          )}
           {presu.obra_nombre && (
             <p className="mt-1 text-sm text-gray-700">
               <span className="font-medium">Obra:</span> {presu.obra_nombre}

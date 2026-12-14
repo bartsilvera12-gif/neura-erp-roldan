@@ -68,6 +68,20 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
       condiciones = v == null ? null : String(v);
     }
 
+    // Prospecto del CRM vinculado (si lo hay): consulta aparte para no romper
+    // la lectura del presupuesto si la columna no existiera.
+    let crmProspectoId: string | null = null;
+    const pcq = await ctx.supabase
+      .from("presupuestos")
+      .select("crm_prospecto_id")
+      .eq("empresa_id", ctx.auth.empresa_id)
+      .eq("id", id)
+      .maybeSingle();
+    if (!pcq.error && pcq.data) {
+      const v = (pcq.data as Record<string, unknown>).crm_prospecto_id;
+      crmProspectoId = v ? String(v) : null;
+    }
+
     // Lo que se le cambió en la caja, si se le cambió algo. Va en su propia
     // consulta y sin romper nada: en una base sin el script 79 la tabla no
     // existe todavía, y el presupuesto tiene que abrirse igual.
@@ -84,7 +98,7 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
     if (!ccq.error) cambiosAlCobrar = (ccq.data ?? []) as Record<string, unknown>[];
 
     return NextResponse.json(successResponse({
-      presupuesto: { ...cabecera, condiciones_comerciales: condiciones, ...(await leerExtras89(ctx.supabase, ctx.auth.empresa_id, id)) },
+      presupuesto: { ...cabecera, condiciones_comerciales: condiciones, crm_prospecto_id: crmProspectoId, ...(await leerExtras89(ctx.supabase, ctx.auth.empresa_id, id)) },
       items: itq.data ?? [],
       cambios_al_cobrar: cambiosAlCobrar,
     }));
