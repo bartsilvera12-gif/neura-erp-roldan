@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getTenantSupabaseFromAuth } from "@/lib/supabase/tenant-api";
 import { fetchDataSchemaForEmpresaId } from "@/lib/supabase/empresa-data-schema";
+import { bloquearVendedorComprasProveedores } from "@/lib/perfiles/server/facultades-usuario";
 import { listCompras } from "@/lib/compras/server/compras-pg";
 import { buildXlsxBuffer, xlsxResponseHeaders, nowStamp } from "@/lib/excel/export";
 import { tieneFacultad } from "@/lib/perfiles/server/facultades-usuario";
@@ -9,6 +10,8 @@ import { exigirSucursal, respuestaSucursalNoAsignada } from "@/lib/sucursales/fi
 export async function GET(request: NextRequest) {
   const ctx = await getTenantSupabaseFromAuth(request);
   if (!ctx) return new Response("Unauthorized", { status: 401 });
+  const bloqueoVend = await bloquearVendedorComprasProveedores(ctx.supabase, ctx.auth);
+  if (bloqueoVend) return bloqueoVend;
   const empresaId = ctx.auth.empresa_id;
   const schema = await fetchDataSchemaForEmpresaId(empresaId);
 

@@ -14,6 +14,7 @@ import {
   type ProveedorRow,
   type InsertProveedorInput,
 } from "@/lib/proveedores/server/proveedores-pg";
+import { bloquearVendedorComprasProveedores } from "@/lib/perfiles/server/facultades-usuario";
 import { normalizeUpperText, normalizeUpperNullable } from "@/lib/text/normalize";
 
 function mapProveedorRow(r: ProveedorRow): Proveedor {
@@ -61,11 +62,13 @@ export async function GET(request: NextRequest, ctx: { params: Promise<{ id: str
   try {
     const tenant = await getTenantSupabaseFromAuth(request);
     if (!tenant) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueoVend = await bloquearVendedorComprasProveedores(tenant.supabase, tenant.auth);
+    if (bloqueoVend) return bloqueoVend;
     const schema = await fetchDataSchemaForEmpresaId(tenant.auth.empresa_id);
     const empresaId = tenant.auth.empresa_id;
     const { id } = await ctx.params;
 
-    const row = await getProveedorById(schema, empresaId, id);
+    const row =await getProveedorById(schema, empresaId, id);
     if (!row) return NextResponse.json(errorResponse("Proveedor no encontrado."), { status: 404 });
 
     const prov = mapProveedorRow(row);
@@ -81,11 +84,13 @@ export async function PATCH(request: NextRequest, ctx: { params: Promise<{ id: s
   try {
     const tenant = await getTenantSupabaseFromAuth(request);
     if (!tenant) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueoVend = await bloquearVendedorComprasProveedores(tenant.supabase, tenant.auth);
+    if (bloqueoVend) return bloqueoVend;
     const schema = await fetchDataSchemaForEmpresaId(tenant.auth.empresa_id);
     const empresaId = tenant.auth.empresa_id;
     const { id } = await ctx.params;
 
-    const existing = await getProveedorById(schema, empresaId, id);
+    const existing =await getProveedorById(schema, empresaId, id);
     if (!existing) return NextResponse.json(errorResponse("Proveedor no encontrado."), { status: 404 });
 
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
@@ -177,6 +182,8 @@ export async function DELETE(request: NextRequest, ctx: { params: Promise<{ id: 
   try {
     const tenant = await getTenantSupabaseFromAuth(request);
     if (!tenant) return NextResponse.json(errorResponse(API_ERRORS.UNAUTHORIZED), { status: 401 });
+    const bloqueoVend = await bloquearVendedorComprasProveedores(tenant.supabase, tenant.auth);
+    if (bloqueoVend) return bloqueoVend;
     const empresaId = tenant.auth.empresa_id;
     const { id } = await ctx.params;
 

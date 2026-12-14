@@ -97,7 +97,9 @@ export const SLUGS_VEDADOS_PERFIL_VENDEDOR: ReadonlySet<string> = new Set([
 
 /** ¿El perfil (clave de `perfiles_usuario`) es de un vendedor? */
 export function esPerfilVendedor(perfil: string | null | undefined): boolean {
-  return (perfil ?? "").trim().toLowerCase().startsWith("vendedor");
+  const p = (perfil ?? "").trim().toLowerCase();
+  // Call center cotiza por teléfono: es un perfil comercial igual que los vendedores.
+  return p.startsWith("vendedor") || p === "call_center";
 }
 
 /** ¿Este slug está vedado por el perfil de vendedor del usuario? */
