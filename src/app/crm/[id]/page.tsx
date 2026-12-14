@@ -251,7 +251,12 @@ export default function EditProspectoPage() {
     setForm((prev) => ({ ...prev, [name]: normalized }));
   }
 
+  // Solo se reescriben servicio y valor si se tocaron los planes: el servicio
+  // puede ser un texto que no es un plan (ej. "Consulta por WhatsApp") y no
+  // debe borrarse al guardar otros datos del prospecto.
+  const [planesTocados, setPlanesTocados] = useState(false);
   function togglePlan(planId: string) {
+    setPlanesTocados(true);
     setForm((prev) => ({
       ...prev,
       planIds: prev.planIds.includes(planId)
@@ -276,6 +281,13 @@ export default function EditProspectoPage() {
     const servicioTexto = form.planIds
       .map((pid) => planesActivos.find((p) => p.id === pid)?.nombre)
       .filter(Boolean)
+      .concat(
+        // Lo que no es un plan (ej. "Consulta por WhatsApp") se conserva.
+        (prospecto?.servicio ?? "")
+          .split(",")
+          .map((x) => x.trim())
+          .filter((x) => x && !planes.some((p) => p.nombre === x))
+      )
       .join(", ");
     const valorEstimado = form.planIds.reduce(
       (sum, pid) => sum + (planesActivos.find((p) => p.id === pid)?.precio ?? 0),
@@ -287,8 +299,8 @@ export default function EditProspectoPage() {
       contacto:             form.contacto.trim().toUpperCase(),
       email:                form.email.trim()    || undefined,
       telefono:             form.telefono.trim() || undefined,
-      servicio:             servicioTexto,
-      valor_estimado:       valorEstimado,
+      servicio:             planesTocados ? servicioTexto : undefined,
+      valor_estimado:       planesTocados ? valorEstimado : undefined,
       rubros_interes:       rubrosSel,
       proxima_accion:       form.proxima_accion.trim()       || undefined,
       fecha_proxima_accion: form.fecha_proxima_accion        || undefined,
