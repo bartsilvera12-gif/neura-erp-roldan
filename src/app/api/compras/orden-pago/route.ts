@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
   @media print { body { padding: 0; } .noprint { display: none; } }
 </style></head>
 <body><div class="wrap">
-  ${membreteA4()}
+  ${membreteA4(new URL(request.url).origin)}
 
   <h1>ORDEN DE PAGO</h1>
   <div class="sub">N° ${esc(numeroControl)} · Emitida el ${fecha(hoyYmd())}
