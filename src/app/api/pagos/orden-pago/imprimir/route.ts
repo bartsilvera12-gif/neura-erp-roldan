@@ -104,7 +104,9 @@ export async function GET(request: NextRequest) {
 <title>Orden de pago ${esc(cheque.numero ?? "")}</title>
 <style>
   @page { size: A4; margin: 14mm; }
-  body { font-family: Arial, Helvetica, sans-serif; color: #1f2937; font-size: 12px; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #1f2937; font-size: 12px;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  img { image-rendering: auto; max-width: 180px; height: auto; }
   h1 { font-size: 17px; margin: 0 0 2px; }
   .sub { color: #6b7280; font-size: 11px; margin-bottom: 14px; }
   .caja { border: 1px solid #d1d5db; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; }
@@ -177,7 +179,17 @@ ${cheque.observacion ? `<p class="nota">${esc(cheque.observacion)}</p>` : ""}
 <p class="noprint" style="margin-top:16px;">
   <button onclick="window.print()" style="padding:8px 14px;font-size:12px;cursor:pointer;">Imprimir</button>
 </p>
-<script>window.addEventListener("load", function () { setTimeout(function () { window.print(); }, 350); });</script>
+<script>
+  // Imprime recién cuando el logo terminó de cargar (si no, sale en blanco o cortado).
+  window.addEventListener("load", function () {
+    var imgs = Array.prototype.slice.call(document.images);
+    var esperas = imgs.map(function (im) {
+      if (im.complete && im.naturalWidth > 0) return Promise.resolve();
+      return new Promise(function (ok) { im.onload = ok; im.onerror = ok; setTimeout(ok, 4000); });
+    });
+    Promise.all(esperas).then(function () { setTimeout(function () { window.print(); }, 250); });
+  });
+</script>
 </body></html>`;
 
   return new NextResponse(html, {
