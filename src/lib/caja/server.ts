@@ -724,12 +724,10 @@ export async function getDetalleCaja(
   //   físico de lo que hay. Sumarla también al esperado la contaría dos
   //   veces, y el cierre de hoy mostraría un faltante exactamente igual al
   //   sobrante de ayer. El sobrante entra por la apertura y nada más.
-  const arrastrePrevio = await leerArrastre(sb, empresaId, caja.id);
-  //   CAMBIO (pedido del cliente): el SOBRANTE también pasa, como positivo.
-  //   La caja de Roldán abre en cero —la plata del turno se retira toda—, así
-  //   que el sobrante de ayer no está en la apertura: tiene que aparecer en
-  //   la caja de hoy sumando, igual que el faltante aparece restando.
-  const arrastreQueResta = arrastrePrevio;
+  //   CAMBIO (ticket #1229): las diferencias (sobrante o faltante) ya NO pasan
+  //   a la caja siguiente. Cada cierre registra su propia diferencia en
+  //   `cajas.diferencia` (historial) y el esperado del turno nuevo no la toca.
+  const arrastreQueResta = 0;
 
   const efectivoEsperado =
     caja.monto_apertura +
@@ -976,7 +974,8 @@ export async function abrirCaja(
   // ── Punto 5.5: heredar la diferencia que quedó sin explicar ─────────────
   // Un faltante que se olvida al cerrar el turno es un faltante que nadie
   // investiga. El turno nuevo abre sabiendo que hay plata que explicar.
-  const arrastre = await calcularArrastrePendiente(sb, params.empresaId, sucursalId);
+  // Ticket #1229: ya no se hereda la diferencia del turno anterior; queda
+  // solo en el historial de ese cierre.
 
   const ins = await sb
     .from("cajas")
@@ -990,9 +989,6 @@ export async function abrirCaja(
       observacion_apertura: params.observacion,
       arqueo_apertura_json: usaArqueo ? arqueoFinal : null,
       ...(params.recuperarDeCajaId ? { recuperada_de_caja_id: params.recuperarDeCajaId } : {}),
-      ...(arrastre
-        ? { diferencia_arrastrada: arrastre.monto, arrastre_de_caja_id: arrastre.cajaId }
-        : {}),
     })
     .select(CAJA_COLS)
     .single();
@@ -1422,7 +1418,8 @@ async function computeResumen(
   // anterior y NO suma el sobrante, que quedó en el cajón y ya se contó al
   // abrir. Las dos cuentas tienen que dar igual o el panel de Caja y el
   // arqueo dirían cosas distintas del mismo turno.
-  const arrastrePrevio = await leerArrastre(sb, empresaId, caja.id);
+  // Ticket #1229: la diferencia de turnos anteriores no entra en la cuenta.
+  const arrastrePrevio = 0;
 
   const efectivoEsperado =
     caja.monto_apertura +
@@ -1431,9 +1428,7 @@ async function computeResumen(
     ingresosEf -
     egresosEf -
     retirosEf +
-    ajustesEf +
-    // El sobrante suma y el faltante resta (ver `computeResumen`).
-    arrastrePrevio;
+    ajustesEf;
 
   // Lo que hay que entregar: todo menos el fondo con el que se abrió, que
   // queda para el turno siguiente.
