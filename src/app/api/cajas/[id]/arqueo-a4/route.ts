@@ -222,7 +222,9 @@ export async function GET(
     const ventaAnulada = anuladas.reduce((t, v) => t + (Number(v.total) || 0), 0);
 
     const contado = arqueo.length > 0 ? totalContado : (c.monto_cierre_contado ?? 0);
-    const diferencia = Number(c.diferencia ?? 0);
+    // Ticket #1230: la diferencia se recalcula con lo que muestra la hoja (rendido - a rendir),
+    // no con la guardada en cierres viejos, que traía el arrastre de turnos anteriores.
+    const diferencia = contado - resumen.efectivo_esperado;
 
     /** Un renglón de las tres columnas del encabezado. */
     const kv = (rotulo: string, valor: number | string, fuerte = false) => `
