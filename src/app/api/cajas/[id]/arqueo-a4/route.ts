@@ -373,7 +373,7 @@ export async function GET(
         ${kv("Ant. de Facturación:", resumen.anticipos_efectivo ?? 0)}
         ${kv("Otra Ent.:", 0)}
         ${kv("Ant. Utilizado:", 0)}
-        <!-- Ticket #1230: las diferencias de turnos anteriores no se arrastran: cada cierre cuenta solo su turno. -->
+        ${resumen.diferencia_arrastrada < 0 ? kv("Faltante turno anterior:", resumen.diferencia_arrastrada) : ""}
         ${kv("Total", resumen.efectivo_esperado, true)}
       </table>
     </div>

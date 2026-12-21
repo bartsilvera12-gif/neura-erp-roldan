@@ -724,10 +724,9 @@ export async function getDetalleCaja(
   //   físico de lo que hay. Sumarla también al esperado la contaría dos
   //   veces, y el cierre de hoy mostraría un faltante exactamente igual al
   //   sobrante de ayer. El sobrante entra por la apertura y nada más.
-  //   CAMBIO (ticket #1229): las diferencias (sobrante o faltante) ya NO pasan
-  //   a la caja siguiente. Cada cierre registra su propia diferencia en
-  //   `cajas.diferencia` (historial) y el esperado del turno nuevo no la toca.
-  const arrastreQueResta = 0;
+  //   Ticket #1234: se arrastran SOLO los faltantes (y se acumulan turno a
+  //   turno); el sobrante nunca pasa al turno siguiente.
+  const arrastreQueResta = Math.min(0, await leerArrastre(sb, empresaId, caja.id));
 
   const efectivoEsperado =
     caja.monto_apertura +
@@ -974,8 +973,8 @@ export async function abrirCaja(
   // ── Punto 5.5: heredar la diferencia que quedó sin explicar ─────────────
   // Un faltante que se olvida al cerrar el turno es un faltante que nadie
   // investiga. El turno nuevo abre sabiendo que hay plata que explicar.
-  // Ticket #1229: ya no se hereda la diferencia del turno anterior; queda
-  // solo en el historial de ese cierre.
+  // Ticket #1234: se hereda solo el FALTANTE (acumulado); el sobrante no.
+  const arrastre = await calcularArrastrePendiente(sb, params.empresaId, sucursalId);
 
   const ins = await sb
     .from("cajas")
@@ -988,6 +987,9 @@ export async function abrirCaja(
       monto_apertura: Math.round(montoFinal),
       observacion_apertura: params.observacion,
       arqueo_apertura_json: usaArqueo ? arqueoFinal : null,
+      ...(arrastre
+        ? { diferencia_arrastrada: arrastre.monto, arrastre_de_caja_id: arrastre.cajaId }
+        : {}),
       ...(params.recuperarDeCajaId ? { recuperada_de_caja_id: params.recuperarDeCajaId } : {}),
     })
     .select(CAJA_COLS)
@@ -1126,11 +1128,13 @@ async function calcularArrastrePendiente(
     };
     if (row.diferencia_resuelta) return null;
 
-    // La diferencia del turno anterior YA incluye lo que ese turno había
-    // heredado: sumar las dos contaría el mismo faltante dos veces.
+    // Solo faltantes (negativos). Un sobrante o un cierre en cero no se
+    // arrastra. La diferencia guardada ya descuenta lo heredado, así que el
+    // pendiente acumulado es lo heredado + el faltante nuevo.
     const dif = num(row.diferencia ?? 0);
-    if (dif === 0) return null;
-    return { monto: dif, cajaId: row.id };
+    if (dif >= 0) return null;
+    const previo = Math.min(0, num(row.diferencia_arrastrada ?? 0));
+    return { monto: dif + previo, cajaId: row.id };
   } catch {
     return null;
   }
@@ -1418,8 +1422,8 @@ async function computeResumen(
   // anterior y NO suma el sobrante, que quedó en el cajón y ya se contó al
   // abrir. Las dos cuentas tienen que dar igual o el panel de Caja y el
   // arqueo dirían cosas distintas del mismo turno.
-  // Ticket #1229: la diferencia de turnos anteriores no entra en la cuenta.
-  const arrastrePrevio = 0;
+  // Ticket #1234: solo el faltante arrastrado (negativo) entra en la cuenta.
+  const arrastrePrevio = Math.min(0, await leerArrastre(sb, empresaId, caja.id));
 
   const efectivoEsperado =
     caja.monto_apertura +
@@ -1428,7 +1432,8 @@ async function computeResumen(
     ingresosEf -
     egresosEf -
     retirosEf +
-    ajustesEf;
+    ajustesEf +
+    arrastrePrevio;
 
   // Lo que hay que entregar: todo menos el fondo con el que se abrió, que
   // queda para el turno siguiente.
