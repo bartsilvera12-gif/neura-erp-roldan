@@ -72,6 +72,10 @@ export async function creditoDe(
     condicion = leerCondicion(f.condicion_pago);
   }
 
+  // «Contado» es el valor por defecto de la ficha: un cliente con límite de
+  // crédito cargado no puede quedar bloqueado en Contado. Se deja elegir.
+  if (condicion === "CONTADO" && limite != null && limite > 0) condicion = null;
+
   // Sin límite no hace falta sumar nada: la consulta de la deuda es lo caro.
   if (limite == null) return { limite: null, dias, deuda: 0, disponible: null, condicion };
 
