@@ -726,17 +726,22 @@ export async function getDetalleCaja(
   //   sobrante de ayer. El sobrante entra por la apertura y nada más.
   //   Ticket #1234: se arrastran SOLO los faltantes (y se acumulan turno a
   //   turno); el sobrante nunca pasa al turno siguiente.
-  const arrastreQueResta = Math.min(0, await leerArrastre(sb, empresaId, caja.id));
-
-  const efectivoEsperado =
+  // Ticket #1274: el esperado nunca baja de cero (no puede haber menos de
+  // nada en el cajón), así que el faltante solo resta hasta agotar lo que hay.
+  const baseEsperado =
     caja.monto_apertura +
     totalEfectivo +
     anticiposEfectivo +
     ingresosEf -
     egresosEf -
     retirosEf +
-    ajustesEf +
-    arrastreQueResta;
+    ajustesEf;
+  const arrastreQueResta = Math.max(
+    Math.min(0, await leerArrastre(sb, empresaId, caja.id)),
+    -Math.max(0, baseEsperado)
+  );
+
+  const efectivoEsperado = baseEsperado + arrastreQueResta;
 
   // Nombres de usuarios (quién abrió/cerró + autores de movimientos).
   const userIds = [
@@ -1087,6 +1092,19 @@ export async function cerrarCaja(
   if (upd.error) throw new Error(upd.error.message);
   // Nota: el turno ya se validó por sucursal en getResumenCaja de arriba.
 
+  // Ticket #1274: se guarda el faltante que de verdad entró en la cuenta (el
+  // esperado no baja de cero). Así el próximo turno hereda contado − base y
+  // no cuenta dos veces la parte que no se pudo descontar.
+  const previoGuardado = Math.min(0, await leerArrastre(sb, params.empresaId, params.cajaId));
+  if (previoGuardado !== resumen.diferencia_arrastrada) {
+    const ajuste = await sb
+      .from("cajas")
+      .update({ diferencia_arrastrada: resumen.diferencia_arrastrada })
+      .eq("empresa_id", params.empresaId)
+      .eq("id", params.cajaId);
+    if (ajuste.error) console.error("[caja] arrastre aplicado", ajuste.error.message);
+  }
+
   return {
     ...resumen,
     caja: mapCaja(upd.data as unknown as CajaRow),
@@ -1423,17 +1441,22 @@ async function computeResumen(
   // abrir. Las dos cuentas tienen que dar igual o el panel de Caja y el
   // arqueo dirían cosas distintas del mismo turno.
   // Ticket #1234: solo el faltante arrastrado (negativo) entra en la cuenta.
-  const arrastrePrevio = Math.min(0, await leerArrastre(sb, empresaId, caja.id));
-
-  const efectivoEsperado =
+  // Ticket #1274: el esperado nunca baja de cero; el faltante solo resta
+  // hasta agotar lo que hay en el cajón.
+  const baseEsperado =
     caja.monto_apertura +
     totalEfectivo +
     anticiposEfectivo +
     ingresosEf -
     egresosEf -
     retirosEf +
-    ajustesEf +
-    arrastrePrevio;
+    ajustesEf;
+  const arrastrePrevio = Math.max(
+    Math.min(0, await leerArrastre(sb, empresaId, caja.id)),
+    -Math.max(0, baseEsperado)
+  );
+
+  const efectivoEsperado = baseEsperado + arrastrePrevio;
 
   // Lo que hay que entregar: todo menos el fondo con el que se abrió, que
   // queda para el turno siguiente.

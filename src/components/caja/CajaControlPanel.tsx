@@ -169,6 +169,25 @@ export default function CajaControlPanel({ onStateChange }: Props) {
     notifyOk(`Caja ${target.caja.numero_caja} cerrada correctamente.`);
     onStateChange?.();
   }
+  /** Admin: deja de arrastrar el faltante de esta caja (ticket #1274). */
+  async function resolverFaltante(cajaId: string) {
+    const motivo = window.prompt("Motivo para resolver el faltante arrastrado (queda registrado):");
+    if (!motivo || !motivo.trim()) return;
+    const r = await fetch(`/api/cajas/${cajaId}/resolver-faltante`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ motivo: motivo.trim() }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j?.success) {
+      setError(j?.error ?? `Error ${r.status}`);
+      return;
+    }
+    await load();
+    notifyOk("Faltante resuelto: la caja sigue sin arrastrarlo.");
+    onStateChange?.();
+  }
   async function handleMov(opts: {
     tipo: TipoMovimientoCaja;
     concepto: string;
@@ -483,6 +502,18 @@ export default function CajaControlPanel({ onStateChange }: Props) {
                   {(cr.diferencia_arrastrada ?? 0) > 0 ? "+" : "−"}{fmtGs(Math.abs(cr.diferencia_arrastrada ?? 0))}
                 </span>{" "}
                 (ya está sumado en el esperado).
+              </div>
+            )}
+
+            {esAdminCaja && (cr.diferencia_arrastrada ?? 0) < 0 && (
+              <div className="border-b border-red-100 bg-red-50/40 px-5 py-2 flex items-center justify-between gap-3 text-[11px] text-red-700">
+                <span>Este turno trae un faltante arrastrado. Si ya está explicado, podés resolverlo para que la caja arranque limpia.</span>
+                <button
+                  onClick={() => resolverFaltante(c.id)}
+                  className="shrink-0 rounded-lg border border-red-300 bg-white px-3 py-1 font-semibold hover:bg-red-50"
+                >
+                  Resolver faltante
+                </button>
               </div>
             )}
 
@@ -1034,11 +1065,18 @@ function ModalCerrar({
   const [obs, setObs] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [confirmaCero, setConfirmaCero] = useState(false);
   const esperado = Math.round(resumen.efectivo_esperado);
   const contado = totalArqueo(cant);
   const diferencia = contado - esperado;
 
   async function submit() {
+    // Ticket #1274: cerrar con 0 contado cuando se esperaba plata genera un
+    // faltante fantasma que se arrastra. Se pide confirmar antes.
+    if (contado === 0 && esperado > 0 && !confirmaCero) {
+      setConfirmaCero(true);
+      return;
+    }
     const arqueo: ArqueoItem[] = cantidadesAArqueo(cant);
     setBusy(true);
     setErr(null);
@@ -1152,6 +1190,14 @@ function ModalCerrar({
           />
         </div>
 
+        {confirmaCero && contado === 0 && esperado > 0 && (
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-300 rounded-lg px-3 py-2">
+            No cargaste ningún billete (contado Gs. 0) y se esperaban {fmtGs(esperado)}. Cerrar así
+            genera un faltante por todo ese monto. Si es correcto, tocá «Cerrar igual con 0»; si no,
+            cargá el conteo del efectivo.
+          </p>
+        )}
+
         {err && (
           <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             {err}
@@ -1172,7 +1218,7 @@ function ModalCerrar({
           className="inline-flex items-center gap-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-bold px-5 py-2 transition-colors"
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-          Cerrar caja
+          {confirmaCero && contado === 0 && esperado > 0 ? "Cerrar igual con 0" : "Cerrar caja"}
         </button>
       </div>
     </ModalBase>
