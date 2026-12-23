@@ -237,7 +237,10 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
   T(e.nombre, textoX, hy, 13, bold); hy -= 16;
   if (e.ruc) { T(`RUC: ${e.ruc}`, textoX, hy, 9.5); hy -= 14; }
   for (const d of e.direccion) { T(`Dirección: ${d}`, textoX, hy, 9.5); hy -= 14; }
-  if (e.telefono) { T(`Teléfonos: ${e.telefono}`, textoX, hy, 9.5); hy -= 14; }
+  {
+    const telefonosArriba = [telefonoVendedor, "+595 994 565 951", "+595 981 901 950"].filter((t) => t && t.trim());
+    T(`Teléfonos: ${telefonosArriba.join(" / ")}`, textoX, hy, 9.5); hy -= 14;
+  }
   if (e.email) { T(`Email: ${e.email}`, textoX, hy, 9.5); hy -= 14; }
 
   y = Math.min(headTop - 92, hy) - 10;
