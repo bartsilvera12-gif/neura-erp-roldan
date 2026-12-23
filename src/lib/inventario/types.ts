@@ -37,6 +37,8 @@ export interface Producto {
   markup_pct?: number | null;
   /** Descuento propio del articulo. Reemplaza al del rubro, no se suma. */
   descuento_pct?: number | null;
+  /** Peso teórico en kilos (opcional). */
+  peso_kg?: number | null;
   /**
    * El precio de arriba lo puso un depósito, no el producto (script 51).
    * Solo viene cuando la consulta pidió un depósito.

@@ -18,7 +18,7 @@ const PRODUCTO_COLS =
   "es_vendible, es_insumo, controla_stock, valorizado, unidad_compra, unidad_receta, " +
   "factor_compra_receta, tiempo_prep_minutos, descripcion, precio_mayorista, cantidad_minima_mayorista, precio_distribuidor, modo_receta, tipo_iva, controla_lote, " +
   // Ficha en dolares y descuentos (script 32).
-  "costo_usd, markup_pct, descuento_pct, precio_usd";
+  "costo_usd, markup_pct, descuento_pct, precio_usd, peso_kg";
 
 /**
  * Sin las columnas que agregan los scripts 32 y 37, por si no están corridos.
@@ -27,11 +27,11 @@ const PRODUCTO_COLS =
  * abrir hasta que alguien corra una migración.
  */
 const PRODUCTO_COLS_BASE = PRODUCTO_COLS
-  .replace(", costo_usd, markup_pct, descuento_pct, precio_usd", "");
+  .replace(", costo_usd, markup_pct, descuento_pct, precio_usd, peso_kg", "");
 
 function esColumnaFaltante(msg: string): boolean {
   return /column .* does not exist|42703/i.test(msg)
-    && /costo_usd|markup_pct|descuento_pct|precio_usd/.test(msg);
+    && /costo_usd|markup_pct|descuento_pct|precio_usd|peso_kg/.test(msg);
 }
 
 function toNumber(v: unknown): unknown {
@@ -57,6 +57,7 @@ function rowToApi(r: Record<string, unknown>): Record<string, unknown> {
     precio_usd: r.precio_usd != null ? toNumber(r.precio_usd) : null,
     markup_pct: r.markup_pct != null ? toNumber(r.markup_pct) : null,
     descuento_pct: r.descuento_pct != null ? toNumber(r.descuento_pct) : 0,
+    peso_kg: r.peso_kg != null ? toNumber(r.peso_kg) : null,
   };
 }
 
@@ -226,6 +227,10 @@ export async function PATCH(
         if (tc) patch.precio_venta = Math.round(Number(patch.precio_usd) * tc);
       }
     }
+    if (body.peso_kg !== undefined) {
+      const pk = toNumberOrNull(body.peso_kg);
+      patch.peso_kg = pk != null && pk >= 0 ? pk : null;
+    }
     if (body.markup_pct !== undefined) patch.markup_pct = toNumberOrNull(body.markup_pct);
     if (body.descuento_pct !== undefined) patch.descuento_pct = toNumberOrNull(body.descuento_pct) ?? 0;
     if (body.modo_receta !== undefined) {
@@ -272,7 +277,7 @@ export async function PATCH(
     let upd = await guardar(patch, PRODUCTO_COLS);
     if (upd.error && esColumnaFaltante(upd.error.message ?? "")) {
       const sinNuevas = { ...patch };
-      for (const k of ["costo_usd", "markup_pct", "descuento_pct", "precio_usd"]) delete sinNuevas[k];
+      for (const k of ["costo_usd", "markup_pct", "descuento_pct", "precio_usd", "peso_kg"]) delete sinNuevas[k];
       upd = await guardar(sinNuevas, PRODUCTO_COLS_BASE);
     }
     if (upd.error) {

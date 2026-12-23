@@ -77,6 +77,7 @@ export default function EditarProductoForm({
     precio_distribuidor: "",
     stock_actual: "",
     stock_minimo: "",
+    peso_kg: "",
     unidad_medida: "",
     metodo_valuacion: "CPP" as MetodoValuacion,
     tipo_iva: "10%" as TipoIvaProducto,
@@ -236,6 +237,7 @@ export default function EditarProductoForm({
         descuento_pct: p.descuento_pct ? String(p.descuento_pct) : "",
         stock_actual: String(p.stock_actual),
         stock_minimo: String(p.stock_minimo),
+        peso_kg: p.peso_kg != null ? String(p.peso_kg) : "",
         unidad_medida: p.unidad_medida,
         metodo_valuacion: p.metodo_valuacion,
         tipo_iva: (p.tipo_iva ?? "10%") as TipoIvaProducto,
@@ -409,6 +411,7 @@ export default function EditarProductoForm({
         descuento_pct: form.descuento_pct.trim() !== "" ? parseFloat(form.descuento_pct) || 0 : 0,
         stock_actual: parseInt(form.stock_actual) || 0,
         stock_minimo: parseInt(form.stock_minimo) || 0,
+        peso_kg: form.peso_kg.trim() !== "" ? parseFloat(form.peso_kg) : null,
         unidad_medida: form.unidad_medida.trim().toUpperCase() || "UNIDAD",
         metodo_valuacion: form.metodo_valuacion,
         categoria_principal_id: categoriaId,
@@ -972,6 +975,19 @@ export default function EditarProductoForm({
                 el sistema lo calcula con la mediana de lo vendido en los últimos seis meses
                 y lo aplica a todos los productos de una vez.
               </p>
+            </div>
+            <div>
+              <label className={labelClass}>Peso (kg)</label>
+              <input
+                type="number"
+                name="peso_kg"
+                value={form.peso_kg}
+                onChange={handleChange}
+                className={inputClass}
+                min={0}
+                step="0.001"
+                placeholder="Peso teórico en kg"
+              />
             </div>
           </div>
 
