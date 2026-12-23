@@ -111,11 +111,49 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
 
   const itq = await ctx.supabase
     .from("presupuesto_items")
-    .select("producto_nombre, sku, cantidad, unidad_medida, precio_unitario, iva_tipo, descuento, total")
+    .select("producto_id, producto_nombre, sku, cantidad, unidad_medida, precio_unitario, iva_tipo, descuento, total")
     .eq("empresa_id", ctx.auth.empresa_id)
     .eq("presupuesto_id", id)
     .order("created_at", { ascending: true });
   const items = (itq.data ?? []) as Record<string, unknown>[];
+
+  /**
+   * Kilos por renglón (ticket #1309): peso_kg del producto × cantidad.
+   * Se busca por producto_id y, si el renglón no lo tiene, por sku (el peso es
+   * el mismo en todas las sucursales). Sin peso cargado, la columna queda con
+   * guion como antes. Si la consulta falla, el papel sale igual sin kilos.
+   */
+  const pesoPorId = new Map<string, number>();
+  const pesoPorSku = new Map<string, number>();
+  try {
+    const ids = Array.from(new Set(items.map((it) => String(it.producto_id ?? "")).filter(Boolean)));
+    const skus = Array.from(new Set(items.map((it) => String(it.sku ?? "").trim()).filter(Boolean)));
+    const filas: Record<string, unknown>[] = [];
+    if (ids.length) {
+      const q = await ctx.supabase.from("productos").select("id, sku, peso_kg").eq("empresa_id", ctx.auth.empresa_id).in("id", ids);
+      if (!q.error) filas.push(...((q.data ?? []) as Record<string, unknown>[]));
+    }
+    if (skus.length) {
+      const q = await ctx.supabase.from("productos").select("id, sku, peso_kg").eq("empresa_id", ctx.auth.empresa_id).in("sku", skus).not("peso_kg", "is", null);
+      if (!q.error) filas.push(...((q.data ?? []) as Record<string, unknown>[]));
+    }
+    for (const f of filas) {
+      const w = Number(f.peso_kg);
+      if (!Number.isFinite(w) || w <= 0) continue;
+      pesoPorId.set(String(f.id), w);
+      const sku = String(f.sku ?? "").trim();
+      if (sku && !pesoPorSku.has(sku)) pesoPorSku.set(sku, w);
+    }
+  } catch {
+    /* sin pesos: la columna sale con guion */
+  }
+  const kilosDe = (it: Record<string, unknown>): number | null => {
+    const w = pesoPorId.get(String(it.producto_id ?? "")) ?? pesoPorSku.get(String(it.sku ?? "").trim());
+    if (w == null) return null;
+    return w * (Number(it.cantidad) || 0);
+  };
+  let totalKilos = 0;
+  let hayKilos = false;
 
   // Los textos fijos. Si la tabla todavía no existe (script 44 sin correr) se
   // usan los de siempre: el documento tiene que salir igual.
@@ -309,9 +347,15 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
     T(String(i + 1), COL.item, y, 8.5);
     lineas.forEach((l, k) => T(l, COL.articulo, y - k * 10, 8.5));
     TR(num(it.cantidad, 2), COL.cantidadRight, y, 8.5);
-    // Los productos no tienen peso cargado: la columna queda con guion, igual
-    // que en el modelo. Si algún día se carga, acá va el kilaje.
-    TR("-", COL.kilosRight, y, 8.5, font, GRIS);
+    // Kilos = peso del producto × cantidad; sin peso cargado, guion como en el modelo.
+    const kg = kilosDe(it);
+    if (kg == null) {
+      TR("-", COL.kilosRight, y, 8.5, font, GRIS);
+    } else {
+      hayKilos = true;
+      totalKilos += kg;
+      TR(num(kg, 2), COL.kilosRight, y, 8.5);
+    }
     TR(num(it.precio_unitario), COL.unitarioRight, y, 8.5);
     TR(num(it.total), COL.totalRight, y, 8.5);
     y -= ALTO_FILA + (lineas.length - 1) * 10;
@@ -354,7 +398,7 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
   // moneda en un papel que viaja es una discusión esperando a pasar.
   filaTotal("TOTAL PRESUPUESTO: Gs.", num(total), true, 9.5);
   filaTotal("IVA INCLUIDO (10%):", num(iva));
-  filaTotal("TOTAL KILOS:", "-");
+  filaTotal("TOTAL KILOS:", hayKilos ? num(totalKilos, 2) : "-");
   filaTotal(
     conAnticipo ? `ANTICIPO REQUERIDO (${num(anticipoPct, Number.isInteger(anticipoPct) ? 0 : 2)}%):` : "ANTICIPO REQUERIDO:",
     anticipoRequerido == null ? "-" : num(anticipoRequerido),
