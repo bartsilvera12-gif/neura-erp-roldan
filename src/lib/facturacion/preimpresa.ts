@@ -29,13 +29,15 @@ export type FormatoPreimpreso = {
   /** Productos: primera fila, alto de cada fila y cuántas entran. */
   items: { y: number; alto_fila: number; max_filas: number };
   /** Columnas de los productos (cantidad y descripción: borde izq.; importes: borde der.). */
-  col: { cantidad: number; descripcion: number; ancho_descripcion: number; precio: number; exentas: number; iva5: number; iva10: number };
+  col: { codigo: number; cantidad: number; descripcion: number; ancho_descripcion: number; peso: number; precio: number; exentas: number; iva5: number; iva10: number };
   subtotales_y: number;
   total_letras: Punto;
   total_numero: Punto;
   liq_iva5: Punto;
   liq_iva10: Punto;
   liq_total: Punto;
+  /** Total del peso al pie (borde derecho). */
+  peso_total: Punto;
 };
 
 /**
@@ -58,13 +60,14 @@ export const FORMATO_POR_DEFECTO: FormatoPreimpreso = {
   ruc: { x: 33, y: 54.5 },
   direccion: { x: 37, y: 66.5 },
   items: { y: 82, alto_fila: 4.23, max_filas: 15 },
-  col: { cantidad: 44, descripcion: 61, ancho_descripcion: 52, precio: 143, exentas: 168.5, iva5: 192.5, iva10: 218 },
+  col: { codigo: 40, cantidad: 44, descripcion: 61, ancho_descripcion: 45, peso: 120, precio: 138, exentas: 148.5, iva5: 172.5, iva10: 198 },
   subtotales_y: 168,
   total_letras: { x: 50, y: 177 },
-  total_numero: { x: 218, y: 177 },
+  total_numero: { x: 198, y: 177 },
   liq_iva5: { x: 67, y: 185 },
   liq_iva10: { x: 110, y: 185 },
   liq_total: { x: 160, y: 185 },
+  peso_total: { x: 120, y: 168 },
 };
 
 /** El formato guardado, completado con los valores por defecto. */
@@ -91,12 +94,13 @@ export type DatosFactura = {
   razon_social: string;
   ruc: string;
   direccion: string;
-  items: Array<{ cantidad: number; descripcion: string; precio: number; tasa: "EX" | "5" | "10"; total: number }>;
+  items: Array<{ codigo?: string; peso_unitario?: number; cantidad: number; descripcion: string; precio: number; tasa: "EX" | "5" | "10"; total: number }>;
   total_letras: string;
 };
 
 const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const gs = (v: number) => Math.round(Number(v) || 0).toLocaleString("es-PY");
+const kg = (v: number) => (Number(v) || 0).toLocaleString("es-PY", { maximumFractionDigits: 2 });
 
 /**
  * El HTML que se imprime SOBRE el talonario: solo los datos, sin líneas ni
@@ -113,13 +117,17 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
     return `${cruz}<div class="t" style="${estilo}">${esc(txt)}</div>`;
   };
 
-  let ex = 0, g5 = 0, g10 = 0;
+  let ex = 0, g5 = 0, g10 = 0, pesoTotal = 0;
   const filas = d.items.slice(0, f.items.max_filas).map((it, i) => {
     const y = f.items.y + i * f.items.alto_fila;
     if (it.tasa === "EX") ex += it.total; else if (it.tasa === "5") g5 += it.total; else g10 += it.total;
     const cant = (Number(it.cantidad) || 0).toLocaleString("es-PY", { maximumFractionDigits: 3 });
+    const pesoSub = (Number(it.peso_unitario) || 0) * (Number(it.cantidad) || 0);
+    pesoTotal += pesoSub;
     return [
+      it.codigo ? at({ x: f.col.codigo, y }, it.codigo, "der") : "",
       at({ x: f.col.cantidad, y }, cant),
+      pesoSub ? at({ x: f.col.peso, y }, kg(pesoSub), "der") : "",
       at({ x: f.col.descripcion, y }, it.descripcion, "izq", f.col.ancho_descripcion),
       at({ x: f.col.precio, y }, gs(it.precio), "der"),
       at({ x: it.tasa === "EX" ? f.col.exentas : it.tasa === "5" ? f.col.iva5 : f.col.iva10, y }, gs(it.total), "der"),
@@ -128,6 +136,7 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
   // Los que no entran en el talonario se suman igual, para que el total cierre.
   for (const it of d.items.slice(f.items.max_filas)) {
     if (it.tasa === "EX") ex += it.total; else if (it.tasa === "5") g5 += it.total; else g10 += it.total;
+    pesoTotal += (Number(it.peso_unitario) || 0) * (Number(it.cantidad) || 0);
   }
   const total = ex + g5 + g10;
   const iva5 = Math.round(g5 / 21), iva10 = Math.round(g10 / 11);
@@ -144,6 +153,7 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
     at({ x: f.col.iva10, y: f.subtotales_y }, g10 ? gs(g10) : "", "der"),
     at(f.total_letras, d.total_letras),
     at(f.total_numero, gs(total), "der"),
+    pesoTotal ? at(f.peso_total, kg(pesoTotal), "der") : "",
     at(f.liq_iva5, gs(iva5)),
     at(f.liq_iva10, gs(iva10)),
     at(f.liq_total, gs(iva5 + iva10)),

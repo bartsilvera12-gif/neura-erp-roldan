@@ -92,6 +92,26 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
       const cq = await sb.from("clientes").select("*").eq("empresa_id", empresaId).eq("id", cid).maybeSingle();
       direccion = String((cq.data as { direccion?: string | null } | null)?.direccion ?? "");
     }
+    // Código y peso del producto: se buscan por el renglón de la venta (la factura no guarda el producto).
+    const vi = await sb.from("ventas_items").select("producto_id, producto_nombre, sku, cantidad").eq("empresa_id", empresaId).eq("venta_id", id);
+    const vitems = (vi.data ?? []) as Array<{ producto_id: string | null; producto_nombre: string; sku: string; cantidad: number }>;
+    const ids = Array.from(new Set(vitems.map((x) => x.producto_id).filter((x): x is string => !!x)));
+    const prods = new Map<string, Record<string, unknown>>();
+    if (ids.length) {
+      const pq = await sb.from("productos").select("*").eq("empresa_id", empresaId).in("id", ids);
+      for (const p of (pq.data ?? []) as Array<Record<string, unknown>>) prods.set(String(p.id), p);
+    }
+    const usados = new Set<number>();
+    const datosItem = (it: { descripcion: string; cantidad: number }) => {
+      let k = vitems.findIndex((x, i) => !usados.has(i) && x.producto_nombre === it.descripcion && Number(x.cantidad) === Number(it.cantidad));
+      if (k < 0) k = vitems.findIndex((x, i) => !usados.has(i) && x.producto_nombre === it.descripcion);
+      if (k < 0) return { codigo: "", peso: 0 };
+      usados.add(k);
+      const vit = vitems[k];
+      const p = vit.producto_id ? prods.get(vit.producto_id) : undefined;
+      const peso = Number(p?.peso ?? p?.peso_kg ?? p?.peso_unitario ?? 0) || 0;
+      return { codigo: String(vit.sku ?? ""), peso };
+    };
     const totalRelleno = items.reduce((acc, it) => acc + (Number(it.total) || 0), 0);
     const html = htmlRellenoPreimpresa(papel.formato, {
       fecha: fecha(f.fecha),
@@ -101,7 +121,10 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
       direccion,
       items: items.map((it) => {
         const tasa = String(it.tipo_iva ?? "10%").toUpperCase();
+        const di = datosItem(it);
         return {
+          codigo: di.codigo,
+          peso_unitario: di.peso,
           cantidad: Number(it.cantidad) || 0,
           descripcion: String(it.descripcion ?? ""),
           precio: Number(it.precio_unitario) || 0,
