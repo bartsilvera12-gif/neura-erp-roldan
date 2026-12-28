@@ -390,7 +390,7 @@ export default function InventarioPage() {
                 type="text"
                 value={searchDraft}
                 onChange={(e) => setSearchDraft(e.target.value)}
-                placeholder="Buscar por nombre o SKU..."
+                placeholder="Buscar por nombre, SKU o código del sistema..."
                 className="h-10 w-full rounded-lg border-2 border-slate-200 bg-white pl-9 pr-9 text-sm outline-none transition-all focus:border-[#4FAEB2] focus:ring-2 focus:ring-[#4FAEB2]/20"
               />
               {searchDraft && (
@@ -464,6 +464,9 @@ export default function InventarioPage() {
           <table className="w-full min-w-[820px] text-left text-sm">
             <thead>
               <tr className="border-b-2 border-[#4FAEB2]/15 bg-[#4FAEB2]/5 text-[11px] font-bold uppercase tracking-wider text-[#3F8E91]">
+                <th className="px-5 py-3" title="Código del sistema anterior (se puede buscar por él)">
+                  Código sistema
+                </th>
                 <th className="px-5 py-3">Producto</th>
                 <th className="hidden px-3 py-3 lg:table-cell">SKU</th>
                 <th className="hidden px-3 py-3 md:table-cell">Rubro</th>
@@ -496,14 +499,14 @@ export default function InventarioPage() {
             <tbody className="divide-y divide-slate-100">
               {loading && productos.length === 0 ? (
                 <tr>
-                  <td colSpan={verCostos ? 10 : 7} className="px-5 py-16 text-center">
+                  <td colSpan={verCostos ? 11 : 8} className="px-5 py-16 text-center">
                     <Loader2 className="mx-auto h-6 w-6 animate-spin text-slate-400" />
                     <p className="mt-2 text-xs text-slate-500">Cargando productos...</p>
                   </td>
                 </tr>
               ) : productosMostrados.length === 0 ? (
                 <tr>
-                  <td colSpan={verCostos ? 10 : 7} className="px-5 py-16 text-center">
+                  <td colSpan={verCostos ? 11 : 8} className="px-5 py-16 text-center">
                     <Package className="mx-auto h-8 w-8 text-slate-300" />
                     <p className="mt-3 text-sm font-medium text-slate-700">
                       No se encontraron productos
@@ -529,6 +532,31 @@ export default function InventarioPage() {
                       key={p.id}
                       className="border-b border-slate-100 transition-colors hover:bg-[#4FAEB2]/5"
                     >
+                      <td className="px-5 py-3.5 align-top font-mono text-xs text-slate-700">
+                        {p.codigos_anteriores?.length ? (
+                          <div
+                            title={
+                              (p.codigos_anteriores_detalle ?? [])
+                                .map(
+                                  (d) =>
+                                    `${d.codigo}${d.origen ? ` · ${d.origen}` : ""}${
+                                      d.vigente_hasta ? ` · vigente hasta ${d.vigente_hasta}` : ""
+                                    }${d.nota ? ` · ${d.nota}` : ""}`
+                                )
+                                .join("\n") || "Código del sistema anterior"
+                            }
+                          >
+                            <span className="font-bold text-slate-900">{p.codigos_anteriores[0]}</span>
+                            {p.codigos_anteriores.length > 1 && (
+                              <span className="mt-0.5 block text-[10px] font-normal text-slate-500">
+                                Historial: {p.codigos_anteriores.slice(1).join(" · ")}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-300">—</span>
+                        )}
+                      </td>
                       <td className="px-5 py-3.5">
                         <div className="flex items-center gap-2">
                           <MiniatureProducto url={p.imagen_url} alt={p.nombre} />
@@ -544,17 +572,6 @@ export default function InventarioPage() {
                       </td>
                       <td className="hidden px-3 py-3.5 font-mono text-xs text-slate-600 lg:table-cell">
                         {p.sku}
-                        {/* El código de antes. Se muestra porque alguien va a
-                            buscar por él y tiene que entender por qué le
-                            apareció este producto con otro código. */}
-                        {p.codigos_anteriores?.length ? (
-                          <span
-                            className="mt-0.5 block text-[10px] font-normal text-slate-400"
-                            title="Código anterior: se puede buscar por él"
-                          >
-                            antes {p.codigos_anteriores.join(" · ")}
-                          </span>
-                        ) : null}
                       </td>
                       <td className="hidden px-3 py-3.5 text-xs text-slate-600 md:table-cell">
                         {catNombre === "—" ? (

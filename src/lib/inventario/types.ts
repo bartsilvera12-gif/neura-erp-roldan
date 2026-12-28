@@ -21,6 +21,12 @@ export interface Producto {
    * pidiendo. Se buscan enteros y se muestran al lado del código actual.
    */
   codigos_anteriores?: string[];
+  codigos_anteriores_detalle?: Array<{
+    codigo: string;
+    origen: string | null;
+    vigente_hasta: string | null;
+    nota: string | null;
+  }>;
   costo_promedio: number;
   precio_venta: number;            // precio minorista
   /** Precio mayorista (opcional, informativo — no se aplica automáticamente en ventas). */

@@ -135,7 +135,16 @@ async function conCodigosViejos(
   return rows.map((r) => {
     const viejos = mapa.get(String(r.id ?? ""));
     return viejos && viejos.length > 0
-      ? { ...r, codigos_anteriores: viejos.map((v) => v.codigo) }
+      ? {
+          ...r,
+          codigos_anteriores: viejos.map((v) => v.codigo),
+          codigos_anteriores_detalle: viejos.map((v) => ({
+            codigo: v.codigo,
+            origen: v.origen ?? null,
+            vigente_hasta: v.vigente_hasta,
+            nota: v.nota ?? null,
+          })),
+        }
       : r;
   });
 }

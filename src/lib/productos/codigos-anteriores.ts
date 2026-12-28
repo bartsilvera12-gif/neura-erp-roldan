@@ -25,6 +25,8 @@ export interface CodigoAnterior {
   producto_id: string;
   codigo: string;
   vigente_hasta: string | null;
+  origen?: string | null;
+  nota?: string | null;
 }
 
 /**
@@ -89,7 +91,7 @@ export async function codigosAnterioresDe(
       tandas.map((ids) =>
         supabase
           .from("producto_codigos_anteriores")
-          .select("producto_id, codigo, vigente_hasta")
+          .select("producto_id, codigo, vigente_hasta, origen, nota")
           .eq("empresa_id", empresaId)
           .in("producto_id", ids)
           .limit(1000)

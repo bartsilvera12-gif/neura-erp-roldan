@@ -128,6 +128,17 @@ function rowToProducto(row: ProductoRow): Producto {
       const v = (row as unknown as { codigos_anteriores?: unknown }).codigos_anteriores;
       return Array.isArray(v) ? v.map((c) => String(c)) : undefined;
     })(),
+    codigos_anteriores_detalle: (() => {
+      const v = (row as unknown as { codigos_anteriores_detalle?: unknown }).codigos_anteriores_detalle;
+      return Array.isArray(v)
+        ? (v as Array<Record<string, unknown>>).map((c) => ({
+            codigo: String(c.codigo ?? ""),
+            origen: c.origen == null ? null : String(c.origen),
+            vigente_hasta: c.vigente_hasta == null ? null : String(c.vigente_hasta),
+            nota: c.nota == null ? null : String(c.nota),
+          }))
+        : undefined;
+    })(),
   };
 }
 
