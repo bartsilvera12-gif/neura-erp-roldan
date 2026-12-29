@@ -29,6 +29,22 @@ export interface CodigoAnterior {
   nota?: string | null;
 }
 
+/** Código solo de dígitos sin ceros a la izquierda ("01319" → "1319"); null si no es numérico. */
+function claveNumerica(s: string): string | null {
+  const t = s.trim();
+  if (!/^\d+$/.test(t)) return null;
+  return t.replace(/^0+/, "") || "0";
+}
+
+/** Para un token numérico, las formas con ceros iniciales (hasta 6 dígitos) con que pudo guardarse. */
+function variantesCero(t: string): string[] {
+  const k = claveNumerica(t);
+  if (!k) return [];
+  const out = [k];
+  for (let n = k.length + 1; n <= 6; n++) out.push(k.padStart(n, "0"));
+  return out;
+}
+
 /**
  * Los productos cuyo código viejo es exactamente alguno de los tokens.
  *
@@ -56,13 +72,13 @@ export async function idsPorCodigoAnterior(
       .from("producto_codigos_anteriores")
       .select("producto_id, codigo")
       .eq("empresa_id", empresaId)
-      .in("codigo", Array.from(new Set(tokens.flatMap((t) => [t, t.toUpperCase(), t.toLowerCase()]))))
+      .in("codigo", Array.from(new Set(tokens.flatMap((t) => [t, t.toUpperCase(), t.toLowerCase(), ...variantesCero(t)]))))
       .limit(500);
     if (error) return mapa;
     for (const f of (data ?? []) as Array<{ producto_id: string; codigo: string }>) {
       const cod = String(f.codigo ?? "").trim().toUpperCase();
       for (const t of tokens) {
-        if (t.toUpperCase() !== cod) continue;
+        if (t.toUpperCase() !== cod && (claveNumerica(t) === null || claveNumerica(t) !== claveNumerica(cod))) continue;
         const ya = mapa.get(t) ?? [];
         if (!ya.includes(f.producto_id)) ya.push(f.producto_id);
         mapa.set(t, ya);
