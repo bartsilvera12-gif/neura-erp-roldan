@@ -57,7 +57,7 @@ export const FORMATO_POR_DEFECTO: FormatoPreimpreso = {
   letra: 9,
   fecha: { x: 50, y: 50 },
   encabezado: { x: 172, y: 32 },
-  contado: { x: 171, y: 50 },
+  contado: { x: 163, y: 47 },
   credito: { x: 202.5, y: 50 },
   razon_social: { x: 56, y: 59.5 },
   ruc: { x: 33, y: 54.5 },
