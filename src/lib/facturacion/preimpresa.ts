@@ -57,8 +57,8 @@ export const FORMATO_POR_DEFECTO: FormatoPreimpreso = {
   letra: 9,
   fecha: { x: 50, y: 50 },
   encabezado: { x: 172, y: 32 },
-  contado: { x: 151.5, y: 48 },
-  credito: { x: 202.5, y: 50 },
+  contado: { x: 160, y: 48.5 },
+  credito: { x: 188, y: 48.5 },
   razon_social: { x: 56, y: 59.5 },
   ruc: { x: 33, y: 54.5 },
   direccion: { x: 37, y: 66.5 },
@@ -153,7 +153,7 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
     d.nro_venta ? at({ x: f.encabezado.x, y: f.encabezado.y }, `Venta N° ${d.nro_venta}`) : "",
     d.nro_factura ? at({ x: f.encabezado.x, y: f.encabezado.y + 4.23 }, `Factura N° ${d.nro_factura}`) : "",
     d.fecha_hora ? at({ x: f.encabezado.x, y: f.encabezado.y + 8.46 }, d.fecha_hora) : "",
-    at(d.credito ? f.credito : f.contado, "X"),
+    at(d.credito ? f.credito : f.contado, "X").replace('class="t"', 'class="t" data-marca="1"'),
     at(f.razon_social, d.razon_social),
     at(f.ruc, d.ruc),
     d.direccion ? at(f.direccion, d.direccion) : "",
@@ -177,6 +177,7 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
   body { font-family: Arial, Helvetica, sans-serif; font-size: ${f.letra}pt; color: #000; }
   .hoja { position: relative; width: ${f.hoja.ancho}mm; height: ${f.hoja.alto}mm; overflow: hidden; }
   .t { position: absolute; line-height: 1; white-space: nowrap; }
+  .t[data-marca] { font-weight: bold; font-size: ${f.letra + 2}pt; }
   .cruz { position: absolute; width: 3mm; height: 3mm; border-left: 0.2mm solid red; border-top: 0.2mm solid red; transform: rotate(45deg); }
   .aviso { font-family: Arial, sans-serif; background: #fff7e6; border-bottom: 1px solid #f0c36d; padding: 8px 12px; font-size: 13px; }
   @media print { .aviso { display: none; } }
