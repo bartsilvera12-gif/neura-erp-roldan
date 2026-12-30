@@ -57,6 +57,15 @@ function fecha(v: unknown): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "—";
 }
 
+/** dd/mm/aaaa hh:mm en hora de Paraguay. */
+function fechaHoraPy(v: unknown): string {
+  const d = new Date(String(v ?? ""));
+  if (Number.isNaN(d.getTime())) return fecha(v);
+  const p = new Intl.DateTimeFormat("es-PY", { timeZone: "America/Asuncion", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  return `${g("day")}/${g("month")}/${g("year")} ${g("hour")}:${g("minute")}`;
+}
+
 export async function GET(request: NextRequest, ctxParams: { params: Promise<{ id: string }> }) {
   const { id } = await ctxParams.params;
   const ctx = await getTenantSupabaseFromAuth(request);
@@ -69,8 +78,8 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
   if (!v) return new NextResponse("Venta no encontrada", { status: 404 });
   if (!v.factura_id) return new NextResponse("Esta venta no tiene factura emitida.", { status: 404 });
 
-  const fq = await sb.from("facturas").select("numero_factura, fecha, tipo, cliente_razon_social, cliente_ruc, monto").eq("empresa_id", empresaId).eq("id", v.factura_id).maybeSingle();
-  const f = fq.data as { numero_factura: string; fecha: string; tipo: string; cliente_razon_social: string | null; cliente_ruc: string | null; monto: number } | null;
+  const fq = await sb.from("facturas").select("numero_factura, fecha, tipo, cliente_razon_social, cliente_ruc, monto, created_at").eq("empresa_id", empresaId).eq("id", v.factura_id).maybeSingle();
+  const f = fq.data as { numero_factura: string; fecha: string; created_at?: string | null; tipo: string; cliente_razon_social: string | null; cliente_ruc: string | null; monto: number } | null;
   if (!f) return new NextResponse("Factura no encontrada", { status: 404 });
   const iq = await sb.from("factura_items").select("descripcion, cantidad, precio_unitario, tipo_iva, total").eq("empresa_id", empresaId).eq("factura_id", v.factura_id);
   const items = (iq.data ?? []) as Array<{ descripcion: string; cantidad: number; precio_unitario: number; tipo_iva: string; total: number }>;
@@ -115,7 +124,11 @@ export async function GET(request: NextRequest, ctxParams: { params: Promise<{ i
     const totalRelleno = items.reduce((acc, it) => acc + (Number(it.total) || 0), 0);
     const html = htmlRellenoPreimpresa(papel.formato, {
       fecha: fecha(f.fecha),
-      credito: String(f.tipo ?? "").toLowerCase() === "credito",
+      // La condición sale de cómo se cargó la venta; si no la tiene, de la factura.
+      credito: (v.tipo_venta ? String(v.tipo_venta) : String(f.tipo ?? "")).trim().toLowerCase().startsWith("cr"),
+      nro_venta: String(v.numero_control ?? ""),
+      nro_factura: String(f.numero_factura ?? ""),
+      fecha_hora: fechaHoraPy(f.created_at ?? f.fecha),
       razon_social: String(f.cliente_razon_social ?? ""),
       ruc: String(f.cliente_ruc ?? ""),
       direccion,

@@ -20,6 +20,8 @@ export type FormatoPreimpreso = {
   /** Tamaño de letra en puntos. */
   letra: number;
   fecha: Punto;
+  /** Esquina superior derecha (debajo del recuadro del timbrado): nº de venta, nº de factura y fecha/hora. */
+  encabezado: Punto;
   /** Dónde va la X de "Contado" y la de "Crédito". */
   contado: Punto;
   credito: Punto;
@@ -54,6 +56,7 @@ export const FORMATO_POR_DEFECTO: FormatoPreimpreso = {
   ajuste: { x: 0, y: 0 },
   letra: 9,
   fecha: { x: 50, y: 50 },
+  encabezado: { x: 172, y: 32 },
   contado: { x: 171, y: 50 },
   credito: { x: 202.5, y: 50 },
   razon_social: { x: 56, y: 59.5 },
@@ -96,6 +99,10 @@ export type DatosFactura = {
   direccion: string;
   items: Array<{ codigo?: string; peso_unitario?: number; cantidad: number; descripcion: string; precio: number; tasa: "EX" | "5" | "10"; total: number }>;
   total_letras: string;
+  /** Datos de la esquina superior derecha (opcionales). */
+  nro_venta?: string;
+  nro_factura?: string;
+  fecha_hora?: string;
 };
 
 const esc = (v: unknown) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -143,6 +150,9 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
 
   const cuerpo = [
     at(f.fecha, d.fecha),
+    d.nro_venta ? at({ x: f.encabezado.x, y: f.encabezado.y }, `Venta N° ${d.nro_venta}`) : "",
+    d.nro_factura ? at({ x: f.encabezado.x, y: f.encabezado.y + 4.23 }, `Factura N° ${d.nro_factura}`) : "",
+    d.fecha_hora ? at({ x: f.encabezado.x, y: f.encabezado.y + 8.46 }, d.fecha_hora) : "",
     at(d.credito ? f.credito : f.contado, "X"),
     at(f.razon_social, d.razon_social),
     at(f.ruc, d.ruc),
@@ -166,7 +176,7 @@ export function htmlRellenoPreimpresa(f: FormatoPreimpreso, d: DatosFactura, opt
   html, body { margin: 0; padding: 0; }
   body { font-family: Arial, Helvetica, sans-serif; font-size: ${f.letra}pt; color: #000; }
   .hoja { position: relative; width: ${f.hoja.ancho}mm; height: ${f.hoja.alto}mm; overflow: hidden; }
-  .t { position: absolute; line-height: 1; }
+  .t { position: absolute; line-height: 1; white-space: nowrap; }
   .cruz { position: absolute; width: 3mm; height: 3mm; border-left: 0.2mm solid red; border-top: 0.2mm solid red; transform: rotate(45deg); }
   .aviso { font-family: Arial, sans-serif; background: #fff7e6; border-bottom: 1px solid #f0c36d; padding: 8px 12px; font-size: 13px; }
   @media print { .aviso { display: none; } }
